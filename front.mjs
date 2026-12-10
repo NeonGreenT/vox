@@ -1,8 +1,87 @@
 import http from "node:http";
-import { PUBLIC_PORT } from "./config.mjs";
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { PUBLIC_PORT, DIR } from "./config.mjs";
 import { listen, readBody } from "./http-util.mjs";
 import * as registry from "./registry.mjs";
 import { readHistory } from "./store.mjs";
+
+const VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}(?:-[a-z]+)?-[A-Za-z0-9]+Neural$/;
+const DEFAULT_VOICE = {
+    en: "en-US-AvaMultilingualNeural",
+    de: "de-DE-SeraphinaMultilingualNeural",
+    fr: "fr-FR-VivienneMultilingualNeural",
+    es: "es-ES-ElviraNeural",
+    it: "it-IT-GiuseppeMultilingualNeural",
+    pt: "pt-BR-ThalitaMultilingualNeural",
+    nl: "nl-NL-ColetteNeural",
+    pl: "pl-PL-ZofiaNeural",
+    ja: "ja-JP-NanamiNeural",
+    ko: "ko-KR-HyunsuMultilingualNeural",
+    zh: "zh-CN-XiaoxiaoNeural",
+};
+
+let ttsProc = null, ttsBuf = "", ttsSeq = 0;
+const ttsPending = new Map();
+
+function stopTtsWorker() {
+    if (ttsProc) { try { ttsProc.kill(); } catch {} ttsProc = null; }
+    for (const { reject } of ttsPending.values()) reject(new Error("worker stopped"));
+    ttsPending.clear();
+}
+
+function getTtsWorker() {
+    if (ttsProc && !ttsProc.killed) return ttsProc;
+    const py = process.env.VOX_PYTHON || (process.platform === "win32" ? "python" : "python3");
+    const child = spawn(py, ["-u", join(DIR, "tts-worker.py")], {
+        stdio: ["pipe", "pipe", "ignore"],
+        env: { ...process.env, PYTHONUTF8: "1" },
+        windowsHide: true,
+    });
+    ttsProc = child;
+    ttsBuf = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+        ttsBuf += chunk;
+        let nl;
+        while ((nl = ttsBuf.indexOf("\n")) >= 0) {
+            const line = ttsBuf.slice(0, nl).trim();
+            ttsBuf = ttsBuf.slice(nl + 1);
+            if (!line) continue;
+            try {
+                const msg = JSON.parse(line);
+                const p = ttsPending.get(msg.id);
+                if (!p) continue;
+                if (msg.chunk) p.chunk(Buffer.from(msg.chunk, "base64"));
+                else if (msg.done) { ttsPending.delete(msg.id); p.done(); }
+                else { ttsPending.delete(msg.id); p.reject(new Error(msg.error || "tts failed")); }
+            } catch {}
+        }
+    });
+    const reset = () => {
+        if (ttsProc === child) ttsProc = null;
+        for (const { reject } of ttsPending.values()) reject(new Error("worker exited"));
+        ttsPending.clear();
+    };
+    child.stdin.on("error", () => {});
+    child.on("error", reset);
+    child.on("close", reset);
+    return child;
+}
+
+function synthTts(text, voice, rate, { chunk, done }) {
+    const id = ++ttsSeq;
+    const proc = getTtsWorker();
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { ttsPending.delete(id); reject(new Error("tts timeout")); }, 20_000);
+        ttsPending.set(id, {
+            chunk,
+            done: () => { clearTimeout(timer); done(); resolve(); },
+            reject: (e) => { clearTimeout(timer); reject(e); },
+        });
+        proc.stdin.write(JSON.stringify({ id, text, voice, rate }) + "\n");
+    });
+}
 
 // Changes every time the front (re)starts — i.e. every redeploy/reload. The window
 // records the first value it sees and reloads itself when it changes, so an open app
@@ -57,9 +136,9 @@ function idleListen(res) {
     res.on("close", () => clearInterval(ping));
 }
 
-function pipeListen(session, res) {
+function pipeListen(session, res, surface) {
     const upstream = http.request(
-        { hostname: "127.0.0.1", port: session.internalPort, path: "/listen", method: "GET" },
+        { hostname: "127.0.0.1", port: session.internalPort, path: `/listen?surface=${encodeURIComponent(surface)}`, method: "GET" },
         (proxyRes) => {
             res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers);
             proxyRes.pipe(res);
@@ -101,11 +180,12 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                 const listed = registry.list();
                 const target = url.searchParams.get("session") || listed.active;
                 if (!target) { idleListen(res); return; }
-                if (target === selfId) { localListen(res); return; }
+                const surface = url.searchParams.get("surface") || "canvas";
+                if (target === selfId) { localListen(res, surface); return; }
                 const r = registry.load();
                 const session = r.sessions[target];
                 if (!session) { idleListen(res); return; }
-                pipeListen(session, res);
+                pipeListen(session, res, surface);
                 return;
             }
 
@@ -113,6 +193,21 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                 const body = await readJson(req);
                 const active = registry.setActive(body.session);
                 sendJson(res, 200, { active });
+                return;
+            }
+
+            if (req.method === "POST" && url.pathname === "/prefs") {
+                const body = await readJson(req);
+                if (typeof body.speakSummary === "boolean") {
+                    registry.setSpeakSummary(body.speakSummary);
+                }
+                if (typeof body.progressNarration === "boolean") {
+                    registry.setProgressNarration(body.progressNarration);
+                }
+                sendJson(res, 200, {
+                    speakSummary: registry.getSpeakSummary(),
+                    progressNarration: registry.getProgressNarration(),
+                });
                 return;
             }
 
@@ -125,7 +220,7 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                     return;
                 }
                 if (target === selfId) {
-                    await localTurn(body.text, res);
+                    await localTurn(body.text, res, { mode: body.mode, speakSummary: body.speakSummary });
                     return;
                 }
 
@@ -136,6 +231,30 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                     return;
                 }
                 pipeTurn(session, body, res);
+                return;
+            }
+
+            if (req.method === "POST" && url.pathname === "/tts") {
+                const body = await readJson(req);
+                const text = String(body.text || "").trim().slice(0, 2000);
+                if (!text) { sendJson(res, 400, { error: "empty text" }); return; }
+                const prefix = String(body.lang || "en-US").toLowerCase().split("-")[0];
+                const fallback = DEFAULT_VOICE[prefix] || DEFAULT_VOICE.en;
+                const voice = typeof body.voice === "string" && VOICE_RE.test(body.voice) ? body.voice : fallback;
+                const rNum = Number(body.rate);
+                const clamped = Number.isFinite(rNum) ? Math.min(2.5, Math.max(0.5, rNum)) : 1.25;
+                const pct = Math.round((clamped - 1) * 100);
+                const rate = `${pct >= 0 ? "+" : ""}${pct}%`;
+                try {
+                    res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+                    await synthTts(text, voice, rate, {
+                        chunk: (audio) => { if (!res.destroyed) res.write(audio); },
+                        done: () => res.end(),
+                    });
+                } catch {
+                    if (!res.headersSent) sendJson(res, 502, { error: "tts failed" });
+                    else res.end();
+                }
                 return;
             }
 
@@ -153,10 +272,12 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
         throw err;
     }
 
+    getTtsWorker(); // pre-warm Python worker so first sentence has no cold start
     registry.setFront(process.pid);
     return { server, hosting: true };
 }
 
 export function closeFront(state) {
+    stopTtsWorker();
     state?.server?.close();
 }

@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { DIR, REGISTRY } from "./config.mjs";
 
 function emptyRegistry() {
-    return { active: null, front: null, app: null, focus: null, sessions: {} };
+    return { active: null, front: null, app: null, focus: null, speakSummary: true, progressNarration: false, sessions: {} };
 }
 
 function normalize(r) {
@@ -16,6 +16,8 @@ function normalize(r) {
             r.focus && typeof r.focus.session === "string" && Number.isInteger(r.focus.token)
                 ? { session: r.focus.session, token: r.focus.token }
                 : null,
+        speakSummary: typeof r.speakSummary === "boolean" ? r.speakSummary : true,
+        progressNarration: typeof r.progressNarration === "boolean" ? r.progressNarration : false,
         sessions: r.sessions && typeof r.sessions === "object" ? r.sessions : {},
     };
 }
@@ -121,12 +123,36 @@ export function isAppAlive() {
     return !!r.app;
 }
 
+export function getSpeakSummary() {
+    return load().speakSummary;
+}
+
+export function setSpeakSummary(enabled) {
+    const r = prune(load());
+    r.speakSummary = !!enabled;
+    save(r);
+    return r.speakSummary;
+}
+
+export function getProgressNarration() {
+    return load().progressNarration;
+}
+
+export function setProgressNarration(enabled) {
+    const r = prune(load());
+    r.progressNarration = !!enabled;
+    save(r);
+    return r.progressNarration;
+}
+
 export function list() {
     const r = prune(load());
     save(r);
     return {
         active: r.active,
         focus: r.focus,
+        speakSummary: r.speakSummary,
+        progressNarration: r.progressNarration,
         sessions: Object.entries(r.sessions).map(([id, session]) => ({
             id,
             name: session.name,

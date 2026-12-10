@@ -1,6 +1,8 @@
 import { sse } from "./http-util.mjs";
 
-const VOICE_PROMPT = "[Vox voice mode] You are in a real-time spoken conversation. The user is talking to you through a microphone, and your reply is read aloud by text-to-speech. Reply in 1-3 short, natural spoken sentences — no markdown, lists, headings, or code blocks.\n\nUser said: ";
+export const SPEAK_SUMMARY_CONTEXT = "[Vox voice mode active] Answer normally with full clarity, markdown, or code when helpful, then ALWAYS end your reply with a single Markdown blockquote line starting with \"> 🔊 \" containing a brief, natural 1-3 sentence spoken summary in the user's language (no markdown, lists, or code inside it).";
+const VOICE_PROMPT_PLAIN = "[Vox voice mode] The user is talking to you via voice and your reply will be read aloud (code blocks are skipped automatically). Answer naturally and concisely.\n\nUser said: ";
+const VOICE_PROMPT_SUMMARY = `${SPEAK_SUMMARY_CONTEXT}\n\nUser said: `;
 
 // Tracks in-flight vox turns. While > 0, the passive /listen broadcaster stays
 // quiet, because the vox turn already streams its reply to the browser via /turn.
@@ -34,7 +36,18 @@ export function extractReply(ev) {
     return textFrom(ev?.data?.content);
 }
 
-export async function streamTurn(session, text, res) {
+export function toolStatus(ev) {
+    const data = ev?.data ?? ev;
+    const toolCallId = String(data?.toolCallId || "");
+    return {
+        id: toolCallId,
+        name: String(data?.toolTitle || data?.toolName || "tool"),
+        text: String(data?.progressMessage || "").trim(),
+        phase: ev?.type || "",
+    };
+}
+
+export async function streamTurn(session, text, res, opts = {}) {
     const emit = sse(res);
     const said = String(text ?? "").trim();
     if (!said) {
@@ -43,7 +56,23 @@ export async function streamTurn(session, text, res) {
         return;
     }
 
-    const prompt = `${VOICE_PROMPT}${JSON.stringify(said)}`;
+    const voicePrompt = opts.speakSummary === false ? VOICE_PROMPT_PLAIN : VOICE_PROMPT_SUMMARY;
+    const prompt = `${voicePrompt}${JSON.stringify(said)}`;
+    const mode = opts.mode === "immediate" ? "immediate" : "enqueue";
+
+    // When the agent is already busy, deliver via session.send({ mode }) without
+    // blocking on sendAndWait's 60s timeout; the eventual reply streams via /listen.
+    if (opts.busy && typeof session.send === "function") {
+        try {
+            await session.send({ prompt, mode });
+            emit({ queued: true, mode, done: true });
+        } catch (err) {
+            emit({ error: err?.message || String(err), done: true });
+        }
+        try { res.end(); } catch {}
+        return;
+    }
+
     const unsubs = [];
     let finished = false;
     let gotText = false;
@@ -76,6 +105,18 @@ export async function streamTurn(session, text, res) {
         subscribe(session, "assistant.message_start", () => {
             deltaSeen = false;
         }),
+        subscribe(session, "tool.execution_start", (ev) => {
+            const status = toolStatus(ev);
+            emit({ status: { ...status, active: true } });
+        }),
+        subscribe(session, "tool.execution_progress", (ev) => {
+            const status = toolStatus(ev);
+            emit({ status: { ...status, active: true } });
+        }),
+        subscribe(session, "tool.execution_complete", (ev) => {
+            const status = toolStatus(ev);
+            emit({ status: { ...status, active: false } });
+        }),
         subscribe(session, "assistant.message_delta", (ev) => {
             const delta = eventDelta(ev);
             if (!delta) return;
@@ -100,7 +141,7 @@ export async function streamTurn(session, text, res) {
     );
 
     try {
-        await session.sendAndWait({ prompt });
+        await session.sendAndWait({ prompt }, 180_000);
         finish();
     } catch (err) {
         finish({ error: err?.message || String(err) });

@@ -80,7 +80,7 @@ export function renderHtml(instanceId) {
   .wordmark .logo { display: block; filter: drop-shadow(0 2px 7px color-mix(in srgb, var(--accent) 42%, transparent)); }
   .wordmark b { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 23px; letter-spacing: .3px; }
   #sessionWrap { justify-self: stretch; min-width: 0; display: flex; justify-content: center; }
-  #sessSel {
+  #sessSel, #voiceSel, #rateSel, #langSel {
     -webkit-appearance: none; appearance: none; cursor: pointer; color: var(--ink);
     width: 100%; max-width: 230px; min-width: 0; height: 34px; border-radius: 12px; padding: 0 32px 0 13px;
     text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
@@ -90,9 +90,24 @@ export function renderHtml(instanceId) {
     background-position: calc(100% - 11px) center; background-size: 11px; background-repeat: no-repeat;
     transition: transform .12s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
   }
-  #sessSel:hover { background-color: rgba(40,46,60,.7); border-color: var(--stroke-strong); transform: translateY(-1px); }
-  #sessSel:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
-  #sessSel option { background: #12141c; color: var(--ink); }
+  #voiceSel, #rateSel, #langSel { width: 100%; max-width: none; height: 32px; padding: 0 28px 0 10px; }
+  #sessSel:hover, #voiceSel:hover, #rateSel:hover, #langSel:hover { background-color: rgba(40,46,60,.7); border-color: var(--stroke-strong); transform: translateY(-1px); }
+  #sessSel:focus, #voiceSel:focus, #rateSel:focus, #langSel:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+  #sessSel option, #voiceSel option, #rateSel option, #langSel option { background: #12141c; color: var(--ink); }
+  /* settings popover anchored top-right, keeps header clutter-free */
+  #cfgPanel {
+    position: absolute; top: 64px; right: 16px; z-index: 8; width: 272px; max-height: calc(100vh - 84px); overflow-y: auto;
+    padding: 14px; border-radius: 16px; display: none; flex-direction: column; gap: 10px;
+    background: rgba(16,18,26,.94); border: 1px solid var(--stroke-strong); backdrop-filter: blur(22px);
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,.85);
+  }
+  #cfgPanel[data-open="true"] { display: flex; }
+  .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ink); }
+  .cfg-row label { flex: 1; cursor: pointer; color: var(--ink); }
+  .cfg-row small { display: block; font-size: 10.5px; color: var(--ink-dim); margin-top: 1px; }
+  .cfg-row select { flex: 0 0 148px; }
+  .cfg-sep { height: 1px; background: var(--stroke); margin: 2px 0; }
+  .cfg-chk { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; flex: none; }
   .ghost {
     -webkit-appearance: none; cursor: pointer; color: var(--ink); position: relative;
     width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 16px;
@@ -324,6 +339,13 @@ export function renderHtml(instanceId) {
   .turn .msg { font-size: 14px; line-height: 1.55; word-break: break-word; white-space: pre-wrap; }
   .turn.u .msg { color: color-mix(in srgb, var(--accent) 82%, #fff); font-family: var(--serif); font-style: italic; font-size: 16.5px; }
   .turn.a .msg { color: var(--ink); }
+  .turn.a .speak-pill {
+    margin-top: 6px; padding: 7px 10px; border-radius: 10px;
+    border: 0; border-left: 2.5px solid #67d4ff; background: rgba(103,212,255,.09);
+    color: #9ce6ff; font-size: 13px; line-height: 1.5; white-space: pre-wrap;
+    text-align: left; font-family: inherit; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .turn.a .speak-pill:hover, .turn.a .speak-pill:focus-visible { background: rgba(103,212,255,.16); outline: none; }
   #logEmpty { color: var(--muted); font-size: 13px; text-align: center; margin: auto 0; }
   /* prior conversation pulled from the CLI store reads dimmer than live turns */
   .turn.hist { opacity: .62; }
@@ -385,10 +407,75 @@ export function renderHtml(instanceId) {
         <button id="send" class="ghost" aria-label="Send now" data-tip="Send now · Space">&#x27A4;</button>
         <button id="stop" class="ghost" aria-label="Stop" data-tip="Stop / cancel · Esc">&#x23F9;</button>
         <button id="trig" class="ghost" aria-label="Start listening" data-tip="Start listening · Space">&#x1F3A4;</button>
+        <button id="cfgBtn" class="ghost" aria-label="Settings" data-tip="Voice &amp; speech settings">&#x2699;</button>
         <button id="logBtn" class="ghost" aria-label="Transcript" data-tip="Transcript log">&#x1F4DC;</button>
         <button id="spk" class="ghost" aria-label="Mute voice" data-tip="Mute voice">&#x1F50A;</button>
         <button id="end" class="ghost" aria-label="End session" data-tip="End session">&#x2715;</button>
       </div>
+    </div>
+
+    <div id="cfgPanel" data-open="false" role="dialog" aria-label="Vox settings">
+      <div class="cfg-row">
+        <label for="langSel">Language</label>
+        <select id="langSel" aria-label="Recognition language">
+          <option value="auto">Auto</option>
+          <option value="en-US">EN</option>
+          <option value="de-DE">DE</option>
+          <option value="fr-FR">FR</option>
+          <option value="es-ES">ES</option>
+          <option value="it-IT">IT</option>
+          <option value="pt-BR">PT</option>
+          <option value="nl-NL">NL</option>
+          <option value="pl-PL">PL</option>
+          <option value="ja-JP">JA</option>
+          <option value="ko-KR">KO</option>
+          <option value="zh-CN">ZH</option>
+        </select>
+      </div>
+      <div class="cfg-row">
+        <label for="voiceSel">Voice</label>
+        <select id="voiceSel" aria-label="Voice">
+          <option value="en-US-AvaMultilingualNeural">EN · Ava (Multi)</option>
+          <option value="en-US-AndrewMultilingualNeural">EN · Andrew (Multi)</option>
+          <option value="en-US-AriaNeural">EN · Aria</option>
+          <option value="de-DE-SeraphinaMultilingualNeural">DE · Seraphina (Multi)</option>
+          <option value="de-DE-FlorianMultilingualNeural">DE · Florian (Multi)</option>
+          <option value="de-DE-KatjaNeural">DE · Katja</option>
+          <option value="de-DE-ConradNeural">DE · Conrad</option>
+          <option value="fr-FR-VivienneMultilingualNeural">FR · Vivienne (Multi)</option>
+          <option value="es-ES-ElviraNeural">ES · Elvira</option>
+          <option value="it-IT-GiuseppeMultilingualNeural">IT · Giuseppe (Multi)</option>
+          <option value="pt-BR-ThalitaMultilingualNeural">PT · Thalita (Multi)</option>
+          <option value="nl-NL-ColetteNeural">NL · Colette</option>
+          <option value="pl-PL-ZofiaNeural">PL · Zofia</option>
+          <option value="ja-JP-NanamiNeural">JA · Nanami</option>
+          <option value="ko-KR-HyunsuMultilingualNeural">KO · Hyunsu (Multi)</option>
+          <option value="zh-CN-XiaoxiaoNeural">ZH · Xiaoxiao</option>
+        </select>
+      </div>
+      <div class="cfg-row">
+        <label for="rateSel">Speed</label>
+        <select id="rateSel" aria-label="Speech speed">
+          <option value="0.9">0.9×</option>
+          <option value="1">1.0×</option>
+          <option value="1.15">1.15×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.4">1.4×</option>
+          <option value="1.6">1.6×</option>
+          <option value="1.8">1.8×</option>
+          <option value="2">2.0×</option>
+        </select>
+      </div>
+      <div class="cfg-sep"></div>
+      <div class="cfg-row"><label for="ptt">Push-to-Talk<small>Hold Space to talk, release to send</small></label><input id="ptt" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="delivery">Steer when busy<small>Off = queue for next turn</small></label><input id="delivery" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-sep"></div>
+      <div class="cfg-row"><label for="cfgSpeakSummary">Spoken summary (&#x1F50A;)<small>Full reply in chat, brief summary aloud</small></label><input id="cfgSpeakSummary" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="cfgSkipCode">Skip code blocks &amp; URLs<small>Don't read fenced code or tables aloud</small></label><input id="cfgSkipCode" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="cfgAutoBarge">Auto-interrupt on new reply<small>Stop stale audio when a new reply starts</small></label><input id="cfgAutoBarge" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="cfgBriefTyped">Brief typed replies<small>Cap long terminal replies (~400 chars)</small></label><input id="cfgBriefTyped" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="cfgSpeakTyped">Read typed CLI replies<small>Speak replies to typed terminal prompts</small></label><input id="cfgSpeakTyped" class="cfg-chk" type="checkbox"></div>
+      <div class="cfg-row"><label for="cfgProgressNarration">Progress narration<small>Briefly announce tools after 2 seconds</small></label><input id="cfgProgressNarration" class="cfg-chk" type="checkbox"></div>
     </div>
 
     <div id="center">
@@ -419,6 +506,7 @@ export function renderHtml(instanceId) {
 (function () {
   "use strict";
   var INSTANCE = ${JSON.stringify(instanceId)};
+  var surface = new URLSearchParams(location.search).get("surface") || "canvas";
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   var el = {
@@ -437,6 +525,19 @@ export function renderHtml(instanceId) {
     trig: document.getElementById("trig"),
     send: document.getElementById("send"),
     stop: document.getElementById("stop"),
+    cfgBtn: document.getElementById("cfgBtn"),
+    cfgPanel: document.getElementById("cfgPanel"),
+    ptt: document.getElementById("ptt"),
+    delivery: document.getElementById("delivery"),
+    cfgSpeakSummary: document.getElementById("cfgSpeakSummary"),
+    cfgSkipCode: document.getElementById("cfgSkipCode"),
+    cfgAutoBarge: document.getElementById("cfgAutoBarge"),
+    cfgBriefTyped: document.getElementById("cfgBriefTyped"),
+    cfgSpeakTyped: document.getElementById("cfgSpeakTyped"),
+    cfgProgressNarration: document.getElementById("cfgProgressNarration"),
+    langSel: document.getElementById("langSel"),
+    voiceSel: document.getElementById("voiceSel"),
+    rateSel: document.getElementById("rateSel"),
     listenLabel: document.getElementById("listenLabel"),
     hint: document.getElementById("hint"),
     cdbar: document.getElementById("cdbar"),
@@ -452,15 +553,84 @@ export function renderHtml(instanceId) {
   };
 
   var stream = null, recog = null;
-  var live = false, busy = false, speakMuted = false, capturing = false, state = "idle";
+  var live = false, busy = false, speakMuted = false, micMuted = false, capturing = false, state = "idle";
   var audioCtx = null, analyser = null, levelRAF = 0;
-  var pendingFinal = "", silenceTimer = 0;
+  var pendingFinal = "", pendingInterim = "", silenceTimer = 0;
+  function resolveLang(val) { return (!val || val === "auto") ? (navigator.language || "en-US") : val; }
+  function defaultVoiceFor(lang) {
+    var p = (lang || "en-US").toLowerCase().split("-")[0];
+    for (var i = 0; i < el.voiceSel.options.length; i++) {
+      if (el.voiceSel.options[i].value.toLowerCase().indexOf(p + "-") === 0) return el.voiceSel.options[i].value;
+    }
+    return "en-US-AvaMultilingualNeural";
+  }
+  var langChoice = "auto";
+  try { langChoice = localStorage.getItem("vox-lang") || "auto"; } catch (e) {}
+  el.langSel.value = langChoice;
+  if (!el.langSel.value) { langChoice = "auto"; el.langSel.value = "auto"; }
+  var speechLang = resolveLang(langChoice);
+  var defaultVoice = defaultVoiceFor(speechLang);
+  var speechVoice = defaultVoice;
+  try { speechVoice = localStorage.getItem("vox-voice") || speechVoice; } catch (e) {}
+  if (langChoice === "auto" && !/Multilingual/i.test(speechVoice) && speechVoice.toLowerCase().indexOf(speechLang.split("-")[0].toLowerCase() + "-") !== 0) {
+    speechVoice = defaultVoice;
+    try { localStorage.setItem("vox-voice", speechVoice); } catch (e) {}
+  }
+  el.voiceSel.value = speechVoice;
+  if (!el.voiceSel.value) { speechVoice = defaultVoice; el.voiceSel.value = speechVoice; }
+  var speechRate = 1.25;
+  try { var sr = parseFloat(localStorage.getItem("vox-rate")); if (sr >= 0.5 && sr <= 2.5) speechRate = sr; } catch (e) {}
+  el.rateSel.value = String(speechRate);
+  if (!el.rateSel.value) { speechRate = 1.25; el.rateSel.value = "1.25"; }
+  var pttMode = false;
+  try { pttMode = localStorage.getItem("vox-ptt") === "1"; } catch (e) {}
+  function playCue(freq) {
+    if (speakMuted) return;
+    try {
+      var ctx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume();
+      var osc = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      osc.type = "sine"; osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.06);
+    } catch (e) {}
+  }
+  function updatePttUi() {
+    el.ptt.checked = pttMode;
+    var micHint = micMuted ? "Mic muted" : "M mutes mic";
+    el.hint.innerHTML = pttMode
+      ? "Hold <b>Space</b> to talk &middot; release to send<br><b>Esc</b> interrupts &middot; <b>M</b> " + (micMuted ? "unmutes mic" : "mutes mic") + " &middot; <b>&#x1F4DC;</b> transcript"
+      : "Tap the orb or press <b>Space</b> to talk &middot; pause to send<br><b>Esc</b> interrupts &middot; <b>M</b> " + (micMuted ? "unmutes mic" : "mutes mic") + " &middot; <b>&#x1F4DC;</b> transcript";
+    el.hint.title = micHint;
+  }
+  updatePttUi();
+  var deliveryMode = "enqueue";
+  try { if (localStorage.getItem("vox-delivery") === "immediate") deliveryMode = "immediate"; } catch (e) {}
+  function updateDeliveryUi() { el.delivery.checked = deliveryMode === "immediate"; }
+  updateDeliveryUi();
+  function readBool(key, def) {
+    try { var v = localStorage.getItem(key); if (v === "0") return false; if (v === "1") return true; } catch (e) {}
+    return def;
+  }
+  var speakSummary = readBool("vox-speak-summary", true);
+  var skipCode = readBool("vox-skip-code", true);
+  var autoBarge = readBool("vox-auto-barge-v2", false);
+  var briefTyped = readBool("vox-brief-typed", true);
+  var speakTyped = readBool("vox-speak-typed", true);
+  var progressNarration = readBool("vox-progress-narration", false);
+  el.cfgSpeakSummary.checked = speakSummary;
+  el.cfgSkipCode.checked = skipCode;
+  el.cfgAutoBarge.checked = autoBarge;
+  el.cfgBriefTyped.checked = briefTyped;
+  el.cfgSpeakTyped.checked = speakTyped;
+  el.cfgProgressNarration.checked = progressNarration;
   var stopToReady = false;     // set by ⏹ Stop so a cancelled turn rests at "ready"
   var autoListen = true;       // conversational: return to listening after each reply
   // Listening is manual to start: you open each turn yourself (orb / mic / Space),
   // but once a reply finishes we hand the mic back so you needn't click every time.
   // Once listening, the turn is sent after this much silence — or instantly via ➤.
-  var SILENCE_MS = 4000;
+  var SILENCE_MS = 1800;
 
   var LABELS = {
     idle: "Tap the orb to start",
@@ -476,6 +646,12 @@ export function renderHtml(instanceId) {
     if (el.listenLabel && PILL[s]) el.listenLabel.textContent = PILL[s];
     if (s === "idle" || s === "thinking" || s === "speaking") el.body.style.setProperty("--level", "0");
     if (s !== "listening") stopCountdown();
+  }
+  function toggleMicMute() {
+    micMuted = !micMuted;
+    if (micMuted && capturing) { stopCapture(); pendingFinal = ""; pendingInterim = ""; if (live) setState("ready"); }
+    updatePttUi();
+    toast(micMuted ? "Microphone muted" : "Microphone unmuted");
   }
   function showOverlay(title, msg) {
     if (title === null) { el.overlay.classList.remove("show"); return; }
@@ -497,6 +673,16 @@ export function renderHtml(instanceId) {
       if (ver) {
         if (loadedVer === null) loadedVer = ver;
         else if (ver !== loadedVer) { location.reload(); return; }
+      }
+      if (typeof data.speakSummary === "boolean" && data.speakSummary !== speakSummary) {
+        speakSummary = data.speakSummary;
+        el.cfgSpeakSummary.checked = speakSummary;
+        try { localStorage.setItem("vox-speak-summary", speakSummary ? "1" : "0"); } catch (e) {}
+      }
+      if (typeof data.progressNarration === "boolean" && data.progressNarration !== progressNarration) {
+        progressNarration = data.progressNarration;
+        el.cfgProgressNarration.checked = progressNarration;
+        try { localStorage.setItem("vox-progress-narration", progressNarration ? "1" : "0"); } catch (e) {}
       }
       var active = data && data.active;
       var sessions = data && data.sessions || [];
@@ -654,6 +840,7 @@ export function renderHtml(instanceId) {
     if (state !== "listening") return;
     finalText = finalText || ""; interim = interim || "";
     if (finalText.trim()) pendingFinal += " " + finalText.trim();
+    pendingInterim = interim.trim();
     // Committed words render solid; the live (interim) tail renders dimmed, updating in real time.
     var solid = escapeHtml(pendingFinal.trim());
     var tail = escapeHtml(interim.trim());
@@ -668,6 +855,7 @@ export function renderHtml(instanceId) {
   // The bar only appears once the timer is actually running — i.e. after you've
   // started speaking — so an open mic with no speech shows no distracting countdown.
   function armSilence() {
+    if (pttMode) return;
     clearTimeout(silenceTimer);
     silenceTimer = setTimeout(sendCaptured, SILENCE_MS);
     startCountdown();
@@ -694,7 +882,7 @@ export function renderHtml(instanceId) {
   function sendCaptured() {
     if (state !== "listening") return;
     clearTimeout(silenceTimer);
-    var text = pendingFinal.trim(); pendingFinal = "";
+    var text = (pendingFinal + " " + pendingInterim).trim(); pendingFinal = ""; pendingInterim = "";
     stopCapture();
     if (text) sendTurn(text); else goReady();
   }
@@ -702,7 +890,7 @@ export function renderHtml(instanceId) {
   // ---- speech recognition (Web Speech) ----
   function buildRecognition() {
     if (!SR) return null;
-    var r = new SR(); r.continuous = true; r.interimResults = true; r.lang = navigator.language || "en-US";
+    var r = new SR(); r.continuous = true; r.interimResults = true; r.lang = speechLang;
     r.onresult = function (ev) {
       var interim = "", finalText = "";
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
@@ -729,13 +917,13 @@ export function renderHtml(instanceId) {
     catch (e) { setTimeout(function () { if (capturing) { try { recog.start(); } catch (e2) {} } }, 250); }
     return true;
   }
-  function stopCapture() { capturing = false; stopCountdown(); if (recog) { try { recog.stop(); } catch (e) {} } }
+  function stopCapture() { capturing = false; stopCountdown(); if (recog) { try { recog.onend = null; recog.stop(); } catch (e) {} recog = null; } }
 
   // Resting state between turns: the mic stays open for the orb visuals, but nothing
   // is captured or sent until you start the next turn yourself.
   function goReady() {
     busy = false; stopCapture();
-    clearTimeout(silenceTimer); pendingFinal = "";
+    clearTimeout(silenceTimer); pendingFinal = ""; pendingInterim = "";
     if (live) { setState("ready"); caption(""); } else setState("idle");
   }
   // Begin a manual listening turn (orb tap, mic button, Space, or auto after a reply).
@@ -743,7 +931,8 @@ export function renderHtml(instanceId) {
   // so you have all the time you need to begin speaking.
   function startListening() {
     if (!live || busy || state === "listening" || state === "thinking" || state === "speaking") return;
-    pendingFinal = ""; caption("");
+    if (micMuted) { toast("Microphone is muted — press M to unmute"); return; }
+    pendingFinal = ""; pendingInterim = ""; caption("");
     if (!startCapture()) { setState("ready", "Speech recognition unavailable in this browser"); return; }
     setState("listening");
   }
@@ -754,25 +943,76 @@ export function renderHtml(instanceId) {
   var speakQueue = [];
   var speaking = false;
   var speakDoneResolve = null;
+  var currentAudio = null, ttsAborts = [], speakGen = 0;
   function settleSpeakDone() { if (speakDoneResolve && !speaking && !speakQueue.length) { var r = speakDoneResolve; speakDoneResolve = null; r(); } }
-  function enqueueSpeak(text) {
+  function prefetchTts(text) {
+    var ac = new AbortController();
+    ttsAborts.push(ac);
+    var deadline = setTimeout(function () { ac.abort(); }, 4000);
+    var p = fetch("/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text, lang: speechLang, voice: speechVoice, rate: speechRate }),
+      signal: ac.signal,
+    }).then(function (r) {
+      if (!r.ok) throw new Error("tts " + r.status);
+      return r.blob();
+    }).finally(function () {
+      clearTimeout(deadline);
+      var i = ttsAborts.indexOf(ac); if (i >= 0) ttsAborts.splice(i, 1);
+    });
+    p.catch(function () {}); // avoid unhandled rejection if aborted before playNext
+    return p;
+  }
+  function enqueueSpeak(text, prepared) {
     text = (text || "").trim();
-    if (speakMuted || !text || !window.speechSynthesis) return;
-    speakQueue.push(text);
-    if (!speaking) playNext();
+    if (speakMuted || !text) return;
+    speakQueue.push({ text: text, promise: prepared || prefetchTts(text) });
+    if (!speaking) { setState("thinking", "<b>Preparing voice</b>…"); playNext(); }
+  }
+  function playTtsBlob(blob, item, gen) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(blob), a = new Audio(url), finished = false;
+      currentAudio = a;
+      var startTimer = setTimeout(function () { finish(new Error("audio start timeout")); }, 3000);
+      var playTimer = setTimeout(function () { finish(new Error("audio playback timeout")); }, Math.max(30000, item.text.length * 150));
+      function finish(error) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(startTimer); clearTimeout(playTimer);
+        a.pause();
+        URL.revokeObjectURL(url);
+        if (currentAudio === a) currentAudio = null;
+        if (error) toast("Audio stalled — continuing with the next message");
+        resolve();
+        if (gen === speakGen) playNext();
+      }
+      a.onended = function () { finish(); };
+      a.onerror = function () { finish(new Error("audio playback failed")); };
+      a.play().then(function () {
+        clearTimeout(startTimer);
+        if (gen === speakGen && !speakMuted) setState("speaking");
+      }).catch(finish);
+    });
   }
   function playNext() {
     if (!speakQueue.length) { speaking = false; settleSpeakDone(); return; }
     speaking = true;
-    var text = speakQueue.shift();
-    try {
-      var u = new SpeechSynthesisUtterance(text); u.rate = 1.02; u.pitch = 1.0;
-      u.onend = playNext; u.onerror = playNext;
-      window.speechSynthesis.speak(u);
-    } catch (e) { playNext(); }
+    var item = speakQueue.shift();
+    var gen = speakGen;
+    item.promise.then(function (blob) {
+      if (gen !== speakGen || speakMuted) { speaking = false; settleSpeakDone(); return; }
+      return playTtsBlob(blob, item, gen);
+    }).catch(function () {
+      toast("Voice delayed — continuing with the next message");
+      if (gen === speakGen) playNext();
+    });
   }
   function stopSpeaking() {
+    speakGen++;
     speakQueue.length = 0; speaking = false;
+    while (ttsAborts.length) { try { ttsAborts.pop().abort(); } catch (e) {} }
+    if (currentAudio) { try { currentAudio.pause(); currentAudio.src = ""; } catch (e) {} currentAudio = null; }
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     settleSpeakDone();
   }
@@ -784,11 +1024,13 @@ export function renderHtml(instanceId) {
   }
 
   // Pull whole sentences out of a streaming buffer; return the trailing partial.
-  function findSentenceEnd(s) {
+  // When early=true (before first audio starts), also split on clause punctuation
+  // once >=28 chars have arrived so TTS starts while the first sentence is still streaming.
+  function findSentenceEnd(s, early) {
     for (var i = 0; i < s.length; i++) {
       var c = s.charAt(i);
       if (c === "\\n") return i;
-      if (c === "." || c === "!" || c === "?") {
+      if (c === "." || c === "!" || c === "?" || (early && i >= 28 && (c === "," || c === ";" || c === ":" || c === "\u2014"))) {
         var n = s.charAt(i + 1);
         if (n === "" || n === " " || n === "\\n" || n === '"' || n === "'" || n === ")") return i;
       }
@@ -797,7 +1039,7 @@ export function renderHtml(instanceId) {
   }
   function flushSentences(buf) {
     var idx, guard = 0;
-    while ((idx = findSentenceEnd(buf)) > -1 && guard++ < 40) {
+    while ((idx = findSentenceEnd(buf, !speaking && !speakQueue.length)) > -1 && guard++ < 40) {
       var s = buf.slice(0, idx + 1).trim();
       if (s) enqueueSpeak(s);
       buf = buf.slice(idx + 1).replace(/^\s+/, "");
@@ -807,22 +1049,24 @@ export function renderHtml(instanceId) {
 
   // barge-in / interrupt: stop talking AND cut the in-flight turn short
   var activeCtrl = null;
-  function bargeCancel() { if (activeCtrl) { try { activeCtrl.abort(); } catch (e) {} } stopSpeaking(); stopListenSpeech(); pendingFinal = ""; clearTimeout(silenceTimer); stopCountdown(); }
+  function bargeCancel() { if (activeCtrl) { try { activeCtrl.abort(); } catch (e) {} } stopSpeaking(); stopListenSpeech(); pendingFinal = ""; pendingInterim = ""; clearTimeout(silenceTimer); stopCountdown(); }
 
   // ---- turn round-trip (streaming) ----
   async function sendTurn(text) {
     if (busy) return;
+    if (autoBarge) stopSpeaking();
     busy = true; setState("thinking");
     caption('<span class="you">' + escapeHtml(text) + "</span>");
     logAdd("user", text);
 
     var ctrl = new AbortController(); activeCtrl = ctrl;
-    var to = setTimeout(function () { ctrl.abort(); }, 65000);
-    var full = "", pending = "", firstChunk = true, errored = "";
+    var to = setTimeout(function () { ctrl.abort(); }, 185000);
+    var full = "", firstChunk = true, errored = "", queued = false;
+    var sp = createSpeechStream({ expectSpeak: speakSummary, maxChars: 0 });
     try {
       var resp = await fetch("/turn", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text, session: el.sessSel.value }), signal: ctrl.signal,
+        body: JSON.stringify({ text: text, session: el.sessSel.value, mode: deliveryMode, speakSummary: speakSummary }), signal: ctrl.signal,
       });
       var ct = resp.headers.get("content-type") || "";
       if (!resp.ok || ct.indexOf("text/event-stream") < 0) {
@@ -840,18 +1084,25 @@ export function renderHtml(instanceId) {
             var line = frames[f]; var p = line.indexOf("data:");
             if (p < 0) continue;
             var msg; try { msg = JSON.parse(line.slice(p + 5).trim()); } catch (e) { continue; }
+            if (msg.queued) {
+              queued = true;
+              var qLabel = msg.mode === "immediate" ? "Steered active agent" : "Queued for next turn";
+              toast(qLabel);
+              caption('<span class="you">' + escapeHtml(text) + '</span>');
+            }
+            if (msg.status) showToolStatus(msg.status);
             if (msg.delta) {
               if (firstChunk) { firstChunk = false; setState("speaking"); }
-              full += msg.delta; pending += msg.delta;
-              caption("<span>" + escapeHtml(full) + "</span>");
-              pending = flushSentences(pending);
+              full += msg.delta;
+              caption("<span>" + escapeHtml(formatCaption(full)) + "</span>");
+              sp.push(msg.delta);
             }
             if (msg.error) errored = msg.error;
-            if (msg.done) { if (pending.trim()) { enqueueSpeak(pending.trim()); pending = ""; } }
+            if (msg.done) sp.finish();
           }
         }
-        if (pending.trim()) { enqueueSpeak(pending.trim()); pending = ""; }
-        if (!full && errored) { full = "Sorry, something went wrong."; setState("speaking"); enqueueSpeak(full); }
+        sp.finish();
+        if (!full && !queued && errored) { full = "Sorry, something went wrong."; setState("speaking"); enqueueSpeak(full); }
       }
       await waitForSpeech();
     } catch (e) {
@@ -863,11 +1114,12 @@ export function renderHtml(instanceId) {
     } finally {
       clearTimeout(to); activeCtrl = null;
       if (full && full.trim()) logAdd("assistant", full);
+      clearProgressState();
       busy = false;
       goReady();
       // Hand the mic back automatically so you don't click to talk every turn.
       // ⏹ Stop sets stopToReady to keep the mic off and rest at "ready" instead.
-      if (live && autoListen && !stopToReady) {
+      if (live && autoListen && !pttMode && !stopToReady) {
         setTimeout(function () { if (live && !busy && state === "ready") startListening(); }, 320);
       }
       stopToReady = false;
@@ -914,8 +1166,23 @@ export function renderHtml(instanceId) {
     t.className = "turn " + (role === "user" ? "u" : "a") + (hist ? " hist" : "");
     var w = document.createElement("div"); w.className = "who";
     w.textContent = role === "user" ? "You" : "Vox";
-    var m = document.createElement("div"); m.className = "msg"; m.textContent = text;
-    t.appendChild(w); t.appendChild(m);
+    t.appendChild(w);
+    if (role !== "user") {
+      var parts = splitSpoken(text);
+      if (parts.main) {
+        var m = document.createElement("div"); m.className = "msg"; m.textContent = parts.main;
+        t.appendChild(m);
+      }
+      if (parts.spoken) {
+        var sp = document.createElement("button"); sp.className = "speak-pill"; sp.textContent = parts.spoken;
+        sp.type = "button"; sp.title = "Replay spoken summary"; sp.setAttribute("aria-label", "Replay: " + parts.spoken);
+        sp.addEventListener("click", function () { replaySpoken(this.textContent); });
+        t.appendChild(sp);
+      }
+    } else {
+      var mu = document.createElement("div"); mu.className = "msg"; mu.textContent = text;
+      t.appendChild(mu);
+    }
     el.logBody.appendChild(t);
     el.logBody.scrollTop = el.logBody.scrollHeight;
     if (el.logEmpty) el.logEmpty.style.display = "none";
@@ -960,48 +1227,251 @@ export function renderHtml(instanceId) {
   // ---- listen channel: speak assistant replies that come from TYPED CLI turns ----
   // The server pushes {delta}/{done} frames on /listen for any reply NOT initiated
   // by a vox turn, so things you type straight into Copilot are still read aloud.
-  var listenES = null, listenSent = "", listenFull = "", listenActive = false, lastListenSession = null;
+  var listenES = null, listenFull = "", listenActive = false, listenSp = null, lastListenSession = null;
+  var activeTools = new Map();
+  var progressTimers = new Map();
+  var preparedProgress = new Map();
+  var narratedTools = new Set();
+  function toolNarration(done) {
+    var de = (speechLang || "").toLowerCase().indexOf("de") === 0;
+    return de ? (done ? "Ein Schritt ist fertig." : "Ich arbeite noch daran.") : (done ? "One step is finished." : "I'm still working on it.");
+  }
+  function narrateTool(status) {
+    if (!progressNarration || speakMuted || !status.name || !status.id) return;
+    if (narratedTools.has(status.id) || progressTimers.has(status.id)) return;
+    var startText = toolNarration(false);
+    var prepared = prefetchTts(startText);
+    preparedProgress.set(status.id, prepared);
+    progressTimers.set(status.id, setTimeout(function () {
+      progressTimers.delete(status.id);
+      if (!activeTools.has(status.id) || !progressNarration || speakMuted) return;
+      narratedTools.add(status.id);
+      enqueueSpeak(startText, preparedProgress.get(status.id));
+      preparedProgress.delete(status.id);
+    }, 2000));
+  }
+  function showToolStatus(status) {
+    var id = status.id || status.name;
+    if (status.active) {
+      activeTools.set(id, status.text || status.name);
+      narrateTool(status);
+    } else {
+      var timer = progressTimers.get(id);
+      if (timer) { clearTimeout(timer); progressTimers.delete(id); preparedProgress.delete(id); }
+      var known = activeTools.get(id);
+      activeTools.delete(id);
+      if (known && narratedTools.delete(id)) enqueueSpeak(toolNarration(true));
+    }
+    if (!activeTools.size) {
+      if (state === "thinking") setState("thinking");
+      return;
+    }
+    var label = Array.from(activeTools.values()).pop();
+    setState("thinking", "<b>Working</b> — " + escapeHtml(label));
+  }
+  function clearProgressState() {
+    for (const timer of progressTimers.values()) clearTimeout(timer);
+    progressTimers.clear();
+    preparedProgress.clear();
+    narratedTools.clear();
+    activeTools.clear();
+  }
+  function replaySpoken(text) {
+    if (busy || !text || speakMuted) return;
+    stopSpeaking();
+    setState("speaking");
+    enqueueSpeak(text);
+    waitForSpeech().then(function () { if (!busy && state === "speaking") goReady(); });
+  }
   function cleanForSpeech(s) {
-    return String(s)
-      .replace(/[*_#>\u0060]/g, "")
+    var out = String(s || "");
+    if (skipCode) {
+      out = out
+        .replace(/\\u0060{3}[\\s\\S]*?(?:\\u0060{3}|$)/g, " ")
+        .replace(/^\\s*\\|.*\\|\\s*$/gm, " ")
+        .replace(/https?:\\/\\/\\S+/gi, " ");
+    }
+    return out
+      .replace(/<\\/?speak>/gi, " ")
       .replace(/\\[([^\\]]+)\\]\\([^)]+\\)/g, "$1")
+      .replace(/[*_#>\\u0060]/g, "")
       .replace(/\\s+/g, " ")
       .trim();
   }
-  function stopListenSpeech() { listenSent = ""; listenFull = ""; listenActive = false; }
-  function flushListen() {
-    var idx, guard = 0;
-    while ((idx = findSentenceEnd(listenSent)) > -1 && guard++ < 60) {
-      var s = listenSent.slice(0, idx + 1).trim();
-      if (s) { var c = cleanForSpeech(s); if (c) enqueueSpeak(c); }
-      listenSent = listenSent.slice(idx + 1).replace(/^\\s+/, "");
+  function splitSpoken(raw) {
+    var s = String(raw || "");
+    var bq = /(?:^|\\n)[ \\t]*>[ \\t]*\\uD83D\\uDD0A[ \\t]*([\\s\\S]*?)(?=\\n(?![ \\t]*>)|$)/.exec(s);
+    if (bq) {
+      var spokenBq = bq[1].replace(/\\n[ \\t]*>[ \\t]?/g, " ").trim();
+      var mainBq = (s.slice(0, bq.index) + s.slice(bq.index + bq[0].length)).trim();
+      return { main: mainBq, spoken: spokenBq };
     }
+    var tg = /<speak>([\\s\\S]*?)(?:<\\/speak>|$)/i.exec(s);
+    if (tg) {
+      var spokenTg = tg[1].trim();
+      var mainTg = (s.slice(0, tg.index) + s.slice(tg.index + tg[0].length)).trim();
+      return { main: mainTg, spoken: spokenTg };
+    }
+    return { main: s.trim(), spoken: "" };
   }
+  function formatCaption(raw) {
+    var p = splitSpoken(raw);
+    return p.spoken || p.main;
+  }
+  // Streaming speech filter shared by /turn and /listen:
+  // - extracts "> 🔊 ..." blockquote or <speak>...</speak> live when present (falls back to filtered text on finish)
+  // - skips fenced code blocks & markdown tables live when skipCode is ON
+  // - optionally caps spoken length (maxChars > 0) for long typed CLI replies
+  function createSpeechStream(opts) {
+    var expectSpeak = !!(opts && opts.expectSpeak);
+    var maxChars = (opts && opts.maxChars) || 0;
+    var raw = "", lineBuf = "", speakBuf = "", inFence = false, speakKind = "", speakStarted = false, speakCursor = 0, speakDone = false, spoken = 0, finished = false;
+    function emitChunk(txt) {
+      if (maxChars > 0 && !speakStarted && spoken >= maxChars) return;
+      var c = cleanForSpeech(txt);
+      if (!c) return;
+      spoken += c.length;
+      enqueueSpeak(c);
+    }
+    function drainSpeakBuf(force) {
+      var idx, guard = 0;
+      while ((idx = findSentenceEnd(speakBuf, !speaking && !speakQueue.length)) > -1 && guard++ < 60) {
+        var s = speakBuf.slice(0, idx + 1).trim();
+        if (s) emitChunk(s);
+        speakBuf = speakBuf.slice(idx + 1).replace(/^\\s+/, "");
+      }
+      if (force && speakBuf.trim()) { emitChunk(speakBuf.trim()); speakBuf = ""; }
+    }
+    function feedPlain(delta, force) {
+      if (!skipCode) { speakBuf += delta; drainSpeakBuf(force); return; }
+      lineBuf += delta;
+      var nl;
+      while ((nl = lineBuf.indexOf("\\n")) >= 0) {
+        var line = lineBuf.slice(0, nl);
+        lineBuf = lineBuf.slice(nl + 1);
+        if (/^\\s*\\u0060{3}/.test(line)) { inFence = !inFence; continue; }
+        if (inFence || /^\\s*\\|.*\\|\\s*$/.test(line)) continue;
+        speakBuf += line + " ";
+      }
+      if (!inFence && lineBuf && !/^\\s*\\u0060{1,3}/.test(lineBuf) && !/^\\s*\\|/.test(lineBuf)) {
+        // Flush completed sentences even within a single long line without waiting for newline
+        var idx = findSentenceEnd(lineBuf, !speaking && !speakQueue.length);
+        if (idx > -1) {
+          speakBuf += lineBuf.slice(0, idx + 1);
+          lineBuf = lineBuf.slice(idx + 1);
+        }
+      }
+      if (force && !inFence && lineBuf.trim() && !/^\\s*\\u0060{3}/.test(lineBuf) && !/^\\s*\\|.*\\|\\s*$/.test(lineBuf)) {
+        speakBuf += lineBuf; lineBuf = "";
+      }
+      drainSpeakBuf(force);
+    }
+    function hasSpeakMarker(s) {
+      return /(?:^|\\n)[ \\t]*>[ \\t]*\\uD83D\\uDD0A[ \\t]*/.test(s) || /<speak>/i.test(s);
+    }
+    function pumpSpeakTag(force) {
+      if (speakDone) return;
+      if (!speakStarted) {
+        var bq = /(?:^|\\n)[ \\t]*>[ \\t]*\\uD83D\\uDD0A[ \\t]*/.exec(raw);
+        if (bq) { speakStarted = true; speakKind = "bq"; speakCursor = bq.index + bq[0].length; }
+        else {
+          var open = /<speak>/i.exec(raw);
+          if (!open) return;
+          speakStarted = true; speakKind = "tag"; speakCursor = open.index + open[0].length;
+        }
+      }
+      var rest = raw.slice(speakCursor);
+      var chunk = rest, closed = false;
+      if (speakKind === "bq") {
+        var endBq = /\\n(?![ \\t]*>)/.exec(rest);
+        if (endBq) { chunk = rest.slice(0, endBq.index); closed = true; }
+        else if (!force && rest.charAt(rest.length - 1) === "\\n") { chunk = rest.slice(0, -1); }
+        chunk = chunk.replace(/\\n[ \\t]*>[ \\t]?/g, " ");
+      } else {
+        var close = /<\\/speak>/i.exec(rest);
+        if (close) { chunk = rest.slice(0, close.index); closed = true; }
+        else if (!force) {
+          var lt = chunk.lastIndexOf("<");
+          if (lt >= 0 && "</speak>".indexOf(chunk.slice(lt).toLowerCase()) === 0) chunk = chunk.slice(0, lt);
+        }
+      }
+      // Advance cursor accurately on raw buffer
+      if (speakKind === "bq") {
+        var consumed = closed ? endBq.index : (!force && rest.charAt(rest.length - 1) === "\\n" ? rest.length - 1 : rest.length);
+        speakCursor = raw.length - (rest.length - consumed);
+      } else {
+        var consumedT = closed ? close.index : chunk.length;
+        speakCursor = raw.length - (rest.length - consumedT);
+      }
+      if (chunk) { speakBuf += chunk; drainSpeakBuf(false); }
+      if (closed || force) { speakDone = true; drainSpeakBuf(true); }
+    }
+    return {
+      push: function (delta) {
+        if (finished || !delta) return;
+        raw += delta;
+        if (expectSpeak || speakStarted || hasSpeakMarker(raw)) {
+          pumpSpeakTag(false);
+        } else {
+          feedPlain(delta, false);
+        }
+      },
+      finish: function () {
+        if (finished) return;
+        finished = true;
+        if (speakStarted || hasSpeakMarker(raw)) {
+          pumpSpeakTag(true);
+        } else if (expectSpeak) {
+          // Model omitted summary marker — fall back to filtered reply so user still hears an answer
+          feedPlain(raw, true);
+        } else {
+          feedPlain("", true);
+        }
+      },
+    };
+  }
+  function stopListenSpeech() { listenFull = ""; listenActive = false; listenSp = null; }
   function onListenMsg(msg) {
+    if (msg.superseded) {
+      takenOver = true; clearInterval(pollTimer);
+      try { if (listenES) { listenES.close(); listenES = null; } } catch (e) {}
+      stopSpeaking(); stopLive();
+      return;
+    }
     if (busy) return;                 // a vox turn owns the UI/audio (server also suppresses)
     if (state === "listening") return; // don't trample a turn you're in the middle of speaking
+    if (msg.status) { showToolStatus(msg.status); return; }
     if (msg.delta) {
-      if (!listenActive) { listenActive = true; listenSent = ""; listenFull = ""; setState("speaking"); caption(""); }
-      listenFull += msg.delta; listenSent += msg.delta;
-      caption("<span>" + escapeHtml(listenFull) + "</span>");
-      flushListen();
+      if (!listenActive) {
+        if (autoBarge) stopSpeaking();
+        listenActive = true; listenFull = "";
+        listenSp = speakTyped ? createSpeechStream({ expectSpeak: speakSummary, maxChars: briefTyped ? 420 : 0 }) : null;
+        if (speakTyped) { setState("speaking"); caption(""); }
+      }
+      listenFull += msg.delta;
+      if (speakTyped) {
+        caption("<span>" + escapeHtml(formatCaption(listenFull)) + "</span>");
+        if (listenSp) listenSp.push(msg.delta);
+      }
     }
     if (msg.done) {
-      if (listenSent && listenSent.trim()) { var t = cleanForSpeech(listenSent.trim()); if (t) enqueueSpeak(t); listenSent = ""; }
+      if (listenSp) { listenSp.finish(); listenSp = null; }
       if (listenActive) {
         if (listenFull.trim()) logAdd("assistant", listenFull.trim());
         listenFull = ""; listenActive = false;
-        waitForSpeech().then(function () { if (!busy && state === "speaking") goReady(); });
+        if (speakTyped) waitForSpeech().then(function () { if (!busy && state === "speaking") goReady(); });
+        else if (!busy && state === "thinking") goReady();
       }
+      clearProgressState();
     }
   }
   function connectListen() {
-    if (typeof EventSource === "undefined") return;
+    if (takenOver || typeof EventSource === "undefined") return;
     try { if (listenES) listenES.close(); } catch (e) {}
     var sid = el.sessSel.value || "";
     lastListenSession = sid;
     try {
-      listenES = new EventSource("/listen?session=" + encodeURIComponent(sid));
+      listenES = new EventSource("/listen?session=" + encodeURIComponent(sid) + "&surface=" + encodeURIComponent(surface));
       listenES.onmessage = function (e) {
         var msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
         onListenMsg(msg);
@@ -1016,7 +1486,7 @@ export function renderHtml(instanceId) {
     try {
       if (navigator.permissions && navigator.permissions.query) {
         var st = await navigator.permissions.query({ name: "microphone" });
-        if (st && st.state === "granted") { await startLive(); if (live) startListening(); }
+        if (st && st.state === "granted") { await startLive(); if (live && !pttMode) startListening(); }
       }
     } catch (e) {}
     finally { clearBoot(); }
@@ -1034,6 +1504,90 @@ export function renderHtml(instanceId) {
   el.end.addEventListener("click", stopLive);
   // Send now: skip the silence wait and send what's captured so far.
   el.send.addEventListener("click", function () { sendCaptured(); });
+  el.langSel.addEventListener("change", function () {
+    langChoice = el.langSel.value;
+    speechLang = resolveLang(langChoice);
+    try { localStorage.setItem("vox-lang", langChoice); } catch (e) {}
+    if (state === "listening") goReady();
+    recog = null;
+    if (!/Multilingual/i.test(speechVoice) && speechVoice.toLowerCase().indexOf(speechLang.toLowerCase().split("-")[0] + "-") !== 0) {
+      speechVoice = defaultVoiceFor(speechLang);
+      el.voiceSel.value = speechVoice;
+      try { localStorage.setItem("vox-voice", speechVoice); } catch (e) {}
+    }
+    toast("Mic: " + speechLang);
+  });
+  el.voiceSel.addEventListener("change", function () {
+    speechVoice = el.voiceSel.value;
+    try { localStorage.setItem("vox-voice", speechVoice); } catch (e) {}
+    var opt = el.voiceSel.options[el.voiceSel.selectedIndex];
+    toast("Voice: " + (opt ? opt.textContent : speechVoice));
+  });
+  el.rateSel.addEventListener("change", function () {
+    speechRate = parseFloat(el.rateSel.value) || 1.25;
+    try { localStorage.setItem("vox-rate", String(speechRate)); } catch (e) {}
+    toast("Speed: " + speechRate + "×");
+  });
+  el.cfgBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var open = el.cfgPanel.getAttribute("data-open") === "true";
+    el.cfgPanel.setAttribute("data-open", open ? "false" : "true");
+  });
+  document.addEventListener("click", function (e) {
+    if (el.cfgPanel.getAttribute("data-open") === "true" && !el.cfgPanel.contains(e.target) && e.target !== el.cfgBtn) {
+      el.cfgPanel.setAttribute("data-open", "false");
+    }
+  });
+  el.ptt.addEventListener("change", function () {
+    pttMode = !!el.ptt.checked;
+    try { localStorage.setItem("vox-ptt", pttMode ? "1" : "0"); } catch (e) {}
+    updatePttUi();
+    if (pttMode && state === "listening") goReady();
+    toast(pttMode ? "Push-to-Talk: hold Space" : "Hands-free mode");
+  });
+  el.delivery.addEventListener("change", function () {
+    deliveryMode = el.delivery.checked ? "immediate" : "enqueue";
+    try { localStorage.setItem("vox-delivery", deliveryMode); } catch (e) {}
+    updateDeliveryUi();
+    toast(deliveryMode === "immediate" ? "Busy mode: Steer immediately" : "Busy mode: Queue for next turn");
+  });
+  el.cfgSpeakSummary.addEventListener("change", function () {
+    speakSummary = !!el.cfgSpeakSummary.checked;
+    try { localStorage.setItem("vox-speak-summary", speakSummary ? "1" : "0"); } catch (e) {}
+    fetch("/prefs", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ speakSummary: speakSummary }),
+    }).catch(function () {});
+    toast(speakSummary ? "Spoken summary (<speak>): ON" : "Spoken summary: OFF");
+  });
+  el.cfgSkipCode.addEventListener("change", function () {
+    skipCode = !!el.cfgSkipCode.checked;
+    try { localStorage.setItem("vox-skip-code", skipCode ? "1" : "0"); } catch (e) {}
+  });
+  el.cfgAutoBarge.addEventListener("change", function () {
+    autoBarge = !!el.cfgAutoBarge.checked;
+    try { localStorage.setItem("vox-auto-barge-v2", autoBarge ? "1" : "0"); } catch (e) {}
+  });
+  el.cfgBriefTyped.addEventListener("change", function () {
+    briefTyped = !!el.cfgBriefTyped.checked;
+    try { localStorage.setItem("vox-brief-typed", briefTyped ? "1" : "0"); } catch (e) {}
+  });
+  el.cfgSpeakTyped.addEventListener("change", function () {
+    speakTyped = !!el.cfgSpeakTyped.checked;
+    try { localStorage.setItem("vox-speak-typed", speakTyped ? "1" : "0"); } catch (e) {}
+  });
+  el.cfgProgressNarration.addEventListener("change", function () {
+    progressNarration = !!el.cfgProgressNarration.checked;
+    try { localStorage.setItem("vox-progress-narration", progressNarration ? "1" : "0"); } catch (e) {}
+    fetch("/prefs", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ progressNarration: progressNarration }),
+    }).catch(function () {});
+    if (!progressNarration) {
+      clearProgressState();
+    }
+    toast(progressNarration ? "Progress narration: ON" : "Progress narration: OFF");
+  });
   // Stop: cancel the current capture (listening) or cut off the reply and rest at
   // "ready" (thinking/speaking) — the deliberate off-switch, so it won't auto-listen.
   el.stop.addEventListener("click", function () {
@@ -1063,12 +1617,28 @@ export function renderHtml(instanceId) {
     // the session is live / mic is granted.)
     startListening();
   });
+  var takenOver = false, pollTimer = 0;
+  try {
+    var voxBc = new BroadcastChannel("vox-instance");
+    voxBc.onmessage = function (ev) {
+      if (ev.data === "takeover") {
+        takenOver = true;
+        clearInterval(pollTimer);
+        try { if (listenES) { listenES.close(); listenES = null; } } catch (e) {}
+        stopSpeaking();
+        stopLive();
+        window.close();
+      }
+    };
+    voxBc.postMessage("takeover");
+  } catch (e) {}
   setTimeout(clearBoot, 1600);
   autoStart();
   refreshSessions().then(function () { connectListen(); loadHistory(el.sessSel.value); });
-  setInterval(function () {
+  pollTimer = setInterval(function () {
+    if (takenOver) return;
     refreshSessions().then(function () {
-      if ((el.sessSel.value || "") !== lastListenSession) connectListen();
+      if (!takenOver && (el.sessSel.value || "") !== lastListenSession) connectListen();
     });
   }, 3000);
   el.spk.addEventListener("click", function () {
@@ -1076,7 +1646,7 @@ export function renderHtml(instanceId) {
     el.spk.innerHTML = speakMuted ? "&#x1F507;" : "&#x1F50A;";
     el.spk.setAttribute("data-tip", speakMuted ? "Unmute voice" : "Mute voice");
     el.spk.setAttribute("aria-label", speakMuted ? "Unmute voice" : "Mute voice");
-    if (speakMuted && window.speechSynthesis) window.speechSynthesis.cancel();
+    if (speakMuted) stopSpeaking();
   });
 
   // Clear interrupt / barge-in: stop the reply and cut the in-flight turn.
@@ -1092,19 +1662,36 @@ export function renderHtml(instanceId) {
   });
   el.logClose.addEventListener("click", function () { el.log.setAttribute("data-open", "false"); });
 
-  // ---- keyboard shortcuts: Space = talk / send, Esc = interrupt / stop ----
+  // ---- keyboard shortcuts: Space = talk / send (or hold in PTT), Esc = interrupt / stop ----
   document.addEventListener("keydown", function (e) {
     var tag = (e.target && e.target.tagName) || "";
     if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
     if (e.code === "Space" || e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
+      if (pttMode) {
+        if (e.repeat) return;
+        if (!live && state === "idle") { startLive().then(function () { if (live) { playCue(660); startListening(); } }); return; }
+        if (state === "ready") { playCue(660); startListening(); return; }
+        if (state === "thinking" || state === "speaking") { bargeCancel(); return; }
+        return;
+      }
       if (!live && state === "idle") { startLive(); return; }
       if (state === "ready") { startListening(); return; }
       if (state === "listening") { sendCaptured(); return; }
       if (state === "thinking" || state === "speaking") { bargeCancel(); return; }
     } else if (e.key === "Escape" || e.key === "Esc") {
+      if (el.cfgPanel.getAttribute("data-open") === "true") { el.cfgPanel.setAttribute("data-open", "false"); return; }
       if (state === "listening") { stopCapture(); goReady(); return; }
       if (state === "thinking" || state === "speaking") { bargeCancel(); return; }
+    } else if (String(e.key).toLowerCase() === "m") {
+      e.preventDefault();
+      toggleMicMute();
+    }
+  });
+  document.addEventListener("keyup", function (e) {
+    if (!pttMode) return;
+    if (e.code === "Space" || e.key === " " || e.key === "Spacebar") {
+      if (state === "listening") { playCue((pendingFinal + pendingInterim).trim() ? 880 : 440); sendCaptured(); }
     }
   });
 

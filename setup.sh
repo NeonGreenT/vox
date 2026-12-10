@@ -15,8 +15,11 @@ fi
 
 mkdir -p "$DEST"
 rm -f "$DEST/registry.json"   # drop stale runtime state
-cp "$HERE"/*.mjs "$DEST"/
-echo "Copied   : *.mjs -> $DEST"
+cp "$HERE"/*.mjs "$HERE"/*.py "$DEST"/
+echo "Copied   : *.mjs, *.py -> $DEST"
+if ! python3 -c "import edge_tts" 2>/dev/null; then
+    echo "Optional : pip3 install edge-tts  (enables neural voices; otherwise browser voices are used)"
+fi
 
 echo
 echo "== Done =="

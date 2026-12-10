@@ -37,8 +37,11 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $staleReg = Join-Path $dest 'registry.json'
 if (Test-Path $staleReg) { Remove-Item -Force $staleReg }
 
-Copy-Item -Path (Join-Path $here '*.mjs') -Destination $dest -Force
-Write-Host "Copied   : *.mjs -> $dest"
+Copy-Item -Path (Join-Path $here '*.mjs'), (Join-Path $here '*.py') -Destination $dest -Force
+Write-Host "Copied   : *.mjs, *.py -> $dest"
+if (-not (python -c "import edge_tts" 2>$null)) {
+    Write-Host "Optional : pip install edge-tts  (enables neural voices; otherwise browser voices are used)" -ForegroundColor Yellow
+}
 
 Write-Host "`n== Done ==" -ForegroundColor Green
 Write-Host "Start a Copilot session and run:" -ForegroundColor Cyan

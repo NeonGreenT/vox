@@ -5,16 +5,27 @@
 
 import { joinSession, createCanvas } from "@github/copilot-sdk/extension";
 import { createVoice } from "./voice.mjs";
+import * as registry from "./registry.mjs";
+import { SPEAK_SUMMARY_CONTEXT } from "./turn.mjs";
 
 let voice = null;
 
 const session = await joinSession({
+    hooks: {
+        handlers: {
+            onUserPromptSubmitted: async (input) => {
+                if (!voice?.isRunning() || !registry.getSpeakSummary()) return;
+                if (String(input?.prompt || "").startsWith("[Vox voice mode")) return;
+                return { additionalContext: SPEAK_SUMMARY_CONTEXT };
+            },
+        },
+    },
     canvases: [
         createCanvas({
             id: "vox",
             displayName: "Vox",
             description:
-                "Hands-free voice panel: talk to the agent out loud and hear it reply, with a reactive listening orb.",
+                "Embedded Vox fallback. The standalone app opened by /vox is preferred for full microphone and audio support.",
             open: async () => {
                 const url = await voice.start();
                 return { title: "Vox", url, status: "Voice in / voice out" };
@@ -51,6 +62,16 @@ const session = await joinSession({
             },
         },
         {
+            name: "vox-speak",
+            description: "Toggle spoken-summary mode for both typed and voice replies (/vox-speak [on|off]).",
+            handler: async (args) => {
+                const arg = String(args || "").trim().toLowerCase();
+                const next = arg === "on" ? true : arg === "off" ? false : !registry.getSpeakSummary();
+                registry.setSpeakSummary(next);
+                session.log?.(`🎙️ Vox: spoken-summary mode ${next ? "ON" : "OFF"} (applies to typed + voice replies).`);
+            },
+        },
+        {
             name: "vox-who",
             description: "List the live Vox sessions and show which one is active.",
             handler: async () => {
@@ -58,6 +79,16 @@ const session = await joinSession({
                 if (!sessions.length) { session.log?.("🎙️ Vox: no live sessions."); return; }
                 const lines = sessions.map((s) => `${s.id === active ? "→" : " "} ${s.name} — ${s.id.slice(0, 8)}`).join("\n");
                 session.log?.(`🎙️ Vox sessions:\n${lines}`);
+            },
+        },
+        {
+            name: "vox-progress",
+            description: "Toggle brief spoken tool progress narration (/vox-progress [on|off]).",
+            handler: async (args) => {
+                const arg = String(args || "").trim().toLowerCase();
+                const next = arg === "on" ? true : arg === "off" ? false : !registry.getProgressNarration();
+                registry.setProgressNarration(next);
+                session.log?.(`🎙️ Vox: progress narration ${next ? "ON" : "OFF"} (long-running tools only).`);
             },
         },
     ],

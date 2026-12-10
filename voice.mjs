@@ -48,7 +48,7 @@ export function createVoice(session) {
                 summaryTimer = setInterval(() => { refreshSummary().catch(() => {}); }, 15000);
                 summaryTimer.unref?.();
             }
-            if (!front) {
+            if (!front?.hosting) {
                 front = await ensureFront({
                     selfId: id,
                     selfInternalPort: internal.port,
@@ -56,17 +56,15 @@ export function createVoice(session) {
                         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
                         res.end(renderHtml(id));
                     },
-                    localTurn: (text, res) => streamTurn(session, text, res),
-                    localListen: (res) => internal.addListenClient(res),
+                    localTurn: (text, res, opts) => streamTurn(session, text, res, { ...(opts || {}), busy: internal.isBusy() }),
+                    localListen: (res, surface) => internal.addListenClient(res, surface),
                 });
             }
             return URL;
         },
-        // Open the UI as its own standalone app window (Chrome/Edge app mode),
-        // reusing the existing window if one is already open. Returns a small
-        // status object the command handler turns into a log line.
+        // Open a fresh app window; BroadcastChannel("vox-instance") in renderer.mjs
+        // cleanly stops and closes any previously open Vox window.
         openApp() {
-            if (registry.isAppAlive()) return { ok: true, reused: true };
             const r = launchApp(URL);
             if (r.ok && Number.isInteger(r.pid)) registry.setApp(r.pid);
             return r;
@@ -81,6 +79,9 @@ export function createVoice(session) {
         },
         activate() {
             return registry.requestFocus(id);
+        },
+        isRunning() {
+            return !!internal;
         },
         who() {
             return registry.list();
