@@ -38,9 +38,15 @@ like `/vox` stay CLI-only.
 - **A reactive orb** — one living orb tells you everything: periwinkle at rest,
   green while it hears you, amber while it thinks, blue while it speaks. It pulses
   with your mic level so you always know you're being heard.
-- **Hands-free flow** — if mic permission is already granted, Vox opens straight
-  into listening. Speak your turn and it sends automatically after a short pause,
-  or tap the orb / press `Space` to send now.
+- **Hands-free or Push-to-Talk** — if mic permission is already granted, Vox opens
+  straight into listening and sends automatically after a short pause (or tap the
+  orb / press `Space` to send now). Toggle **PTT** in the top bar to hold `Space`
+  to talk and release to send, and toggle **Queue / Steer** to choose whether
+  messages sent while the agent is busy queue for the next turn or steer immediately.
+- **Multi-language & neural voices** — pick your recognition language (`Auto` + 11
+  locales), neural voice, and playback speed (`0.9×`–`2.0×`) right in the top bar.
+  Uses a persistent `edge-tts` worker with sentence prefetching when installed, and
+  falls back seamlessly to native browser voices otherwise.
 - **Interrupt to talk** — tap the orb, press `Esc`, or hit Interrupt while the
   agent is speaking to cut it off and drop straight back into listening — no
   re-clicking the mic.
@@ -92,6 +98,12 @@ That will:
 
 Then start a Copilot session and run `/vox`. Tap the orb or press `Space`, speak
 your turn, and pause to send — the reply is read back to you.
+
+**Optional — neural voices:** Install [`edge-tts`](https://github.com/rany2/edge-tts)
+(`pip install edge-tts` on Windows or `pip3 install edge-tts` / a venv on macOS/Linux;
+set `VOX_PYTHON` to point at a specific Python executable if using a venv) for
+natural multilingual neural voices. Without it, Vox automatically falls back to
+your browser's built-in voices.
 
 ## Commands
 

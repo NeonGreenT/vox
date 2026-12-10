@@ -34,7 +34,7 @@ export function extractReply(ev) {
     return textFrom(ev?.data?.content);
 }
 
-export async function streamTurn(session, text, res) {
+export async function streamTurn(session, text, res, opts = {}) {
     const emit = sse(res);
     const said = String(text ?? "").trim();
     if (!said) {
@@ -44,6 +44,21 @@ export async function streamTurn(session, text, res) {
     }
 
     const prompt = `${VOICE_PROMPT}${JSON.stringify(said)}`;
+    const mode = opts.mode === "immediate" ? "immediate" : "enqueue";
+
+    // When the agent is already busy, deliver via session.send({ mode }) without
+    // blocking on sendAndWait's 60s timeout; the eventual reply streams via /listen.
+    if (opts.busy && typeof session.send === "function") {
+        try {
+            await session.send({ prompt, mode });
+            emit({ queued: true, mode, done: true });
+        } catch (err) {
+            emit({ error: err?.message || String(err), done: true });
+        }
+        try { res.end(); } catch {}
+        return;
+    }
+
     const unsubs = [];
     let finished = false;
     let gotText = false;
@@ -100,7 +115,7 @@ export async function streamTurn(session, text, res) {
     );
 
     try {
-        await session.sendAndWait({ prompt });
+        await session.sendAndWait({ prompt }, 180_000);
         finish();
     } catch (err) {
         finish({ error: err?.message || String(err) });

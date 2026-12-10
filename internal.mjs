@@ -14,6 +14,7 @@ export async function startInternal({ session }) {
     // (vox turns are streamed to the browser via /turn instead — see voxTurn).
     const clients = new Set();
     let deltaSeen = false;
+    let agentBusy = false;
 
     const broadcast = (obj) => {
         const frame = `data: ${JSON.stringify(obj)}\n\n`;
@@ -21,6 +22,9 @@ export async function startInternal({ session }) {
     };
 
     const unsubs = [
+        subscribe(session, "assistant.turn_start", () => { agentBusy = true; }),
+        subscribe(session, "session.idle", () => { agentBusy = false; }),
+        subscribe(session, "session.error", () => { agentBusy = false; }),
         subscribe(session, "assistant.message_delta", (ev) => {
             if (voxTurn.n > 0 || !clients.size) return;
             const delta = eventDelta(ev);
@@ -40,6 +44,11 @@ export async function startInternal({ session }) {
     ];
 
     function addListenClient(res) {
+        // ponytail: single active speaker — supersede any older window (even across browser/canvas profiles)
+        for (const prev of clients) {
+            try { prev.write('data: {"superseded":true}\n\n'); prev.end(); } catch {}
+        }
+        clients.clear();
         res.writeHead(200, LISTEN_HEADERS);
         res.write(": vox-listen open\n\n");
         clients.add(res);
@@ -56,7 +65,7 @@ export async function startInternal({ session }) {
             if (req.method === "POST" && url.pathname === "/turn") {
                 const raw = await readBody(req);
                 const body = raw ? JSON.parse(raw) : {};
-                await streamTurn(session, body?.text, res);
+                await streamTurn(session, body?.text, res, { mode: body?.mode, busy: agentBusy });
                 return;
             }
 
@@ -86,6 +95,7 @@ export async function startInternal({ session }) {
         server,
         port: server.address().port,
         addListenClient,
+        isBusy: () => agentBusy,
         close() {
             for (const unsub of unsubs.splice(0)) { try { unsub(); } catch {} }
             for (const res of clients) { try { res.end(); } catch {} }

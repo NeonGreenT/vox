@@ -7,7 +7,7 @@
 // A dedicated, persistent profile dir gives the window its own identity and
 // remembers the microphone permission across launches. Override the choice with
 // VOX_BROWSER=chrome | edge | brave | chromium | <full path to executable>.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -69,11 +69,35 @@ export function findBrowser() {
     return null;
 }
 
+// ponytail: graceful close only on dedicated vox-app-profile windows (never the user's main browser)
+function closeExistingVox() {
+    try {
+        if (process.platform === "win32") {
+            spawnSync("powershell", [
+                "-NoProfile", "-NonInteractive", "-Command",
+                "$procs = @(Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' OR Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*vox-app-profile*' }); " +
+                "if ($procs.Count -eq 0) { exit 0 }; " +
+                "$procs | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if ($p -and $p.MainWindowHandle -ne 0) { [void]$p.CloseMainWindow() } }; " +
+                "for ($i = 0; $i -lt 12; $i++) { Start-Sleep -Milliseconds 100; $alive = @($procs | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }); if ($alive.Count -eq 0) { exit 0 } }; " +
+                "$procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+            ], { stdio: "ignore", windowsHide: true, timeout: 6000 });
+        } else {
+            spawnSync("sh", [
+                "-c",
+                "pkill -TERM -f vox-app-profile 2>/dev/null || exit 0; " +
+                "i=0; while [ $i -lt 10 ] && pgrep -f vox-app-profile >/dev/null 2>&1; do sleep 0.1; i=$((i+1)); done; " +
+                "pkill -KILL -f vox-app-profile 2>/dev/null || true",
+            ], { stdio: "ignore", timeout: 3000 });
+        }
+    } catch {}
+}
+
 // Launch the URL as a standalone app window. Detached so it outlives this vox
 // process. Returns { ok, browser, pid } or { ok:false, reason }.
 export function launchApp(url) {
     const browser = findBrowser();
     if (!browser) return { ok: false, reason: "no-chromium" };
+    closeExistingVox();
     const args = [
         `--app=${url}`,
         `--user-data-dir=${PROFILE_DIR}`,

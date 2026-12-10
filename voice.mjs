@@ -56,17 +56,15 @@ export function createVoice(session) {
                         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
                         res.end(renderHtml(id));
                     },
-                    localTurn: (text, res) => streamTurn(session, text, res),
+                    localTurn: (text, res, mode) => streamTurn(session, text, res, { mode, busy: internal.isBusy() }),
                     localListen: (res) => internal.addListenClient(res),
                 });
             }
             return URL;
         },
-        // Open the UI as its own standalone app window (Chrome/Edge app mode),
-        // reusing the existing window if one is already open. Returns a small
-        // status object the command handler turns into a log line.
+        // Open a fresh app window; BroadcastChannel("vox-instance") in renderer.mjs
+        // cleanly stops and closes any previously open Vox window.
         openApp() {
-            if (registry.isAppAlive()) return { ok: true, reused: true };
             const r = launchApp(URL);
             if (r.ok && Number.isInteger(r.pid)) registry.setApp(r.pid);
             return r;
