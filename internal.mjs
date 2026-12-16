@@ -1,7 +1,7 @@
 import http from "node:http";
 import { readBody, listen } from "./http-util.mjs";
 import { renderHtml } from "./renderer.mjs";
-import { streamTurn, subscribe, eventDelta, extractReply, toolStatus, voxTurn } from "./turn.mjs";
+import { streamTurn, subscribe, eventDelta, extractReply, hasToolRequests, toolStatus, voxTurn } from "./turn.mjs";
 
 const LISTEN_HEADERS = {
     "Content-Type": "text/event-stream",
@@ -47,6 +47,11 @@ export async function startInternal({ session }) {
         }),
         subscribe(session, "assistant.message", (ev) => {
             if (voxTurn.n > 0 || !clients.size) { deltaSeen = false; return; }
+            if (hasToolRequests(ev)) {
+                deltaSeen = false;
+                broadcast({ clear: true });
+                return;
+            }
             if (!deltaSeen) {
                 const delta = extractReply(ev);
                 if (delta) broadcast({ delta });

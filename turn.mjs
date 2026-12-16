@@ -36,6 +36,10 @@ export function extractReply(ev) {
     return textFrom(ev?.data?.content);
 }
 
+export function hasToolRequests(ev) {
+    return Array.isArray(ev?.data?.toolRequests) && ev.data.toolRequests.length > 0;
+}
+
 export function toolStatus(ev) {
     const data = ev?.data ?? ev;
     const toolCallId = String(data?.toolCallId || "");
@@ -125,6 +129,11 @@ export async function streamTurn(session, text, res, opts = {}) {
             emit({ delta });
         }),
         subscribe(session, "assistant.message", (ev) => {
+            if (hasToolRequests(ev)) {
+                deltaSeen = false;
+                emit({ clear: true });
+                return;
+            }
             if (!deltaSeen) {
                 const delta = extractReply(ev);
                 if (delta) {

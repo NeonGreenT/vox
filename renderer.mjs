@@ -1076,6 +1076,12 @@ export function renderHtml(instanceId) {
               toast(qLabel);
               caption('<span class="you">' + escapeHtml(text) + '</span>');
             }
+            if (msg.clear) {
+              full = "";
+              sp = createSpeechStream({ expectSpeak: speakSummary, maxChars: 0 });
+              caption("");
+              continue;
+            }
             if (msg.status) showToolStatus(msg.status);
             if (msg.delta) {
               full += msg.delta;
@@ -1394,6 +1400,11 @@ export function renderHtml(instanceId) {
       takenOver = true; clearInterval(pollTimer);
       try { if (listenES) { listenES.close(); listenES = null; } } catch (e) {}
       stopSpeaking(); stopLive();
+      return;
+    }
+    if (msg.clear) {
+      listenFull = ""; listenActive = false; listenSp = null;
+      caption("");
       return;
     }
     if (msg.status) { showToolStatus(msg.status); return; }
