@@ -943,7 +943,7 @@ export function renderHtml(instanceId) {
   var speakQueue = [];
   var speaking = false;
   var speakDoneResolve = null;
-  var currentAudio = null, ttsAborts = [], speakGen = 0;
+  var currentAudio = null, speakGen = 0;
   function settleSpeakDone() { if (speakDoneResolve && !speaking && !speakQueue.length) { var r = speakDoneResolve; speakDoneResolve = null; r(); } }
   function ttsUrl(text) {
     return "/tts?" + new URLSearchParams({
@@ -953,16 +953,27 @@ export function renderHtml(instanceId) {
       rate: String(speechRate),
     }).toString();
   }
+  function preloadItem(item) {
+    if (item.audio) return item.audio;
+    var a = new Audio(item.url);
+    a.preload = "auto";
+    a.load();
+    item.audio = a;
+    return a;
+  }
+  function preloadQueue() {
+    for (var i = 0; i < Math.min(2, speakQueue.length); i++) preloadItem(speakQueue[i]);
+  }
   function enqueueSpeak(text) {
     text = (text || "").trim();
     if (speakMuted || !text) return;
-    speakQueue.push({ text: text, url: ttsUrl(text) });
+    speakQueue.push({ text: text, url: ttsUrl(text), audio: null });
     if (!speaking) { setState("thinking", "<b>Preparing voice</b>…"); playNext(); }
+    else preloadQueue();
   }
   function playTtsUrl(item, gen) {
     return new Promise(function (resolve) {
-      var a = new Audio(item.url), finished = false;
-      a.preload = "auto";
+      var a = preloadItem(item), finished = false;
       currentAudio = a;
       var startTimer = setTimeout(function () { finish(new Error("audio start timeout")); }, 8000);
       var playTimer = setTimeout(function () { finish(new Error("audio playback timeout")); }, Math.max(30000, item.text.length * 150));
@@ -970,12 +981,13 @@ export function renderHtml(instanceId) {
         if (finished) return;
         finished = true;
         clearTimeout(startTimer); clearTimeout(playTimer);
-        a.pause();
+        a.pause(); a.src = "";
         if (currentAudio === a) currentAudio = null;
         if (error) toast("Voice unavailable — continuing");
         resolve();
         if (gen === speakGen) playNext();
       }
+      if (a.error) { finish(new Error("audio playback failed")); return; }
       a.onended = function () { finish(); };
       a.onerror = function () { finish(new Error("audio playback failed")); };
       a.play().then(function () {
@@ -993,14 +1005,17 @@ export function renderHtml(instanceId) {
     }
     speaking = true;
     var item = speakQueue.shift();
+    preloadQueue();
     var gen = speakGen;
     if (gen !== speakGen || speakMuted) { speaking = false; settleSpeakDone(); return; }
     playTtsUrl(item, gen);
   }
   function stopSpeaking() {
     speakGen++;
+    for (var i = 0; i < speakQueue.length; i++) {
+      if (speakQueue[i].audio) { try { speakQueue[i].audio.pause(); speakQueue[i].audio.src = ""; } catch (e) {} }
+    }
     speakQueue.length = 0; speaking = false;
-    while (ttsAborts.length) { try { ttsAborts.pop().abort(); } catch (e) {} }
     if (currentAudio) { try { currentAudio.pause(); currentAudio.src = ""; } catch (e) {} currentAudio = null; }
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
     settleSpeakDone();
@@ -1026,15 +1041,6 @@ export function renderHtml(instanceId) {
     }
     return -1;
   }
-  function flushSentences(buf) {
-    var idx, guard = 0;
-    while ((idx = findSentenceEnd(buf, !speaking && !speakQueue.length)) > -1 && guard++ < 40) {
-      var s = buf.slice(0, idx + 1).trim();
-      if (s) enqueueSpeak(s);
-      buf = buf.slice(idx + 1).replace(/^\s+/, "");
-    }
-    return buf;
-  }
 
   // barge-in / interrupt: stop talking AND cut the in-flight turn short
   var activeCtrl = null;
@@ -1050,7 +1056,7 @@ export function renderHtml(instanceId) {
 
     var ctrl = new AbortController(); activeCtrl = ctrl;
     var to = setTimeout(function () { ctrl.abort(); }, 185000);
-    var full = "", firstChunk = true, errored = "", queued = false;
+    var full = "", errored = "", queued = false;
     var sp = createSpeechStream({ expectSpeak: speakSummary, maxChars: 0 });
     try {
       var resp = await fetch("/turn", {
@@ -1081,7 +1087,6 @@ export function renderHtml(instanceId) {
             }
             if (msg.status) showToolStatus(msg.status);
             if (msg.delta) {
-              if (firstChunk) { firstChunk = false; setState("speaking"); }
               full += msg.delta;
               caption("<span>" + escapeHtml(formatCaption(full)) + "</span>");
               sp.push(msg.delta);
@@ -1316,7 +1321,13 @@ export function renderHtml(instanceId) {
     }
     function drainSpeakBuf(force) {
       var idx, guard = 0;
+      if (force && (speaking || speakQueue.length) && speakBuf.trim().length <= 360) {
+        if (speakBuf.trim()) emitChunk(speakBuf.trim());
+        speakBuf = "";
+        return;
+      }
       while ((idx = findSentenceEnd(speakBuf, !speaking && !speakQueue.length)) > -1 && guard++ < 60) {
+        if ((speaking || speakQueue.length) && !force && speakBuf.length < 240) break;
         var s = speakBuf.slice(0, idx + 1).trim();
         if (s) emitChunk(s);
         speakBuf = speakBuf.slice(idx + 1).replace(/^\\s+/, "");
@@ -1430,7 +1441,7 @@ export function renderHtml(instanceId) {
         if (autoBarge) stopSpeaking();
         listenActive = true; listenFull = "";
         listenSp = speakTyped ? createSpeechStream({ expectSpeak: speakSummary, maxChars: briefTyped ? 420 : 0 }) : null;
-        if (speakTyped) { setState("speaking"); caption(""); }
+        if (speakTyped) { caption(""); }
       }
       listenFull += msg.delta;
       if (speakTyped) {
@@ -1443,8 +1454,15 @@ export function renderHtml(instanceId) {
       if (listenActive) {
         if (listenFull.trim()) logAdd("assistant", listenFull.trim());
         listenFull = ""; listenActive = false;
-        if (speakTyped) waitForSpeech().then(function () { if (!busy && state === "speaking") goReady(); });
-        else if (!busy && state === "thinking") goReady();
+        var finishListen = function () {
+          if (!busy && state !== "listening") goReady();
+          if (live && autoListen && !pttMode && !stopToReady) {
+            setTimeout(function () { if (live && !busy && state === "ready") startListening(); }, 320);
+          }
+          stopToReady = false;
+        };
+        if (speakTyped) waitForSpeech().then(finishListen);
+        else finishListen();
       }
       clearProgressState();
     }
@@ -1542,7 +1560,7 @@ export function renderHtml(instanceId) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ speakSummary: speakSummary }),
     }).catch(function () {});
-    toast(speakSummary ? "Spoken summary (<speak>): ON" : "Spoken summary: OFF");
+    toast(speakSummary ? "Spoken summary (> 🔊): ON" : "Spoken summary: OFF");
   });
   el.cfgSkipCode.addEventListener("change", function () {
     skipCode = !!el.cfgSkipCode.checked;
