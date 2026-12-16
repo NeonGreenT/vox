@@ -266,6 +266,13 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
 
     try {
         await listen(server, PUBLIC_PORT);
+        getTtsWorker().stdin.write(JSON.stringify({
+            id: "warm",
+            text: "Hallo.",
+            voice: DEFAULT_VOICE.de,
+            rate: "+0%",
+            warm: true,
+        }) + "\n");
     } catch (err) {
         server.close();
         if (err?.code === "EADDRINUSE") return { hosting: false };
