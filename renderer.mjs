@@ -1230,24 +1230,19 @@ export function renderHtml(instanceId) {
   var listenES = null, listenFull = "", listenActive = false, listenSp = null, lastListenSession = null;
   var activeTools = new Map();
   var progressTimers = new Map();
-  var preparedProgress = new Map();
-  var narratedTools = new Set();
-  function toolNarration(done) {
+  var lastProgressNarration = 0;
+  function toolNarration() {
     var de = (speechLang || "").toLowerCase().indexOf("de") === 0;
-    return de ? (done ? "Ein Schritt ist fertig." : "Ich arbeite noch daran.") : (done ? "One step is finished." : "I'm still working on it.");
+    return de ? "Ich arbeite noch daran." : "I'm still working on it.";
   }
   function narrateTool(status) {
     if (!progressNarration || speakMuted || !status.name || !status.id) return;
-    if (narratedTools.has(status.id) || progressTimers.has(status.id)) return;
-    var startText = toolNarration(false);
-    var prepared = prefetchTts(startText);
-    preparedProgress.set(status.id, prepared);
+    if (progressTimers.has(status.id) || Date.now() - lastProgressNarration < 10000) return;
     progressTimers.set(status.id, setTimeout(function () {
       progressTimers.delete(status.id);
       if (!activeTools.has(status.id) || !progressNarration || speakMuted) return;
-      narratedTools.add(status.id);
-      enqueueSpeak(startText, preparedProgress.get(status.id));
-      preparedProgress.delete(status.id);
+      lastProgressNarration = Date.now();
+      enqueueSpeak(toolNarration());
     }, 2000));
   }
   function showToolStatus(status) {
@@ -1257,10 +1252,8 @@ export function renderHtml(instanceId) {
       narrateTool(status);
     } else {
       var timer = progressTimers.get(id);
-      if (timer) { clearTimeout(timer); progressTimers.delete(id); preparedProgress.delete(id); }
-      var known = activeTools.get(id);
+      if (timer) { clearTimeout(timer); progressTimers.delete(id); }
       activeTools.delete(id);
-      if (known && narratedTools.delete(id)) enqueueSpeak(toolNarration(true));
     }
     if (!activeTools.size) {
       if (state === "thinking") setState("thinking");
@@ -1272,8 +1265,7 @@ export function renderHtml(instanceId) {
   function clearProgressState() {
     for (const timer of progressTimers.values()) clearTimeout(timer);
     progressTimers.clear();
-    preparedProgress.clear();
-    narratedTools.clear();
+    lastProgressNarration = 0;
     activeTools.clear();
   }
   function replaySpoken(text) {
