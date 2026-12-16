@@ -69,7 +69,7 @@ export function findBrowser() {
     return null;
 }
 
-// ponytail: graceful close only on dedicated vox-app-profile windows (never the user's main browser)
+// Graceful close only on dedicated vox-app-profile windows (never the user's main browser).
 function closeExistingVox() {
     try {
         if (process.platform === "win32") {
