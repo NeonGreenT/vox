@@ -1430,10 +1430,13 @@ export function renderHtml(instanceId) {
       stopSpeaking(); stopLive();
       return;
     }
-    if (busy) return;                 // a vox turn owns the UI/audio (server also suppresses)
-    if (state === "listening") return; // don't trample a turn you're in the middle of speaking
     if (msg.status) { showToolStatus(msg.status); return; }
     if (msg.delta) {
+      if (busy) return; // active /turn owns the same reply; the server suppresses passive duplicates
+      if (state === "listening") {
+        stopCapture();
+        pendingFinal = ""; pendingInterim = "";
+      }
       if (!listenActive) {
         if (autoBarge) stopSpeaking();
         listenActive = true; listenFull = "";

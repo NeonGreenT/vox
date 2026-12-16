@@ -96,6 +96,12 @@ const session = await joinSession({
 
 voice = createVoice(session);
 
+const savedVox = registry.load();
+if (savedVox.active === voice.id) {
+    await voice.start();
+    voice.openApp();
+}
+
 // Cleanup on teardown: the CLI stops extensions with SIGTERM (then SIGKILL) on
 // exit / session replacement, so releasing the voice server here covers session
 // end. (The SDK's onSessionEnd callback hook is rejected by the native runtime.)
