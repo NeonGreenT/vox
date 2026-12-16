@@ -69,15 +69,26 @@ function getTtsWorker() {
     return child;
 }
 
-function synthTts(text, voice, rate, { chunk, done }) {
+function synthTts(text, voice, rate, { chunk, done, res }) {
     const id = ++ttsSeq;
     const proc = getTtsWorker();
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { ttsPending.delete(id); reject(new Error("tts timeout")); }, 20_000);
+        const timer = setTimeout(() => {
+            ttsPending.delete(id);
+            try { proc.stdin.write(JSON.stringify({ cancel: id }) + "\n"); } catch {}
+            reject(new Error("tts timeout"));
+        }, 20_000);
+        const onClose = () => {
+            if (!ttsPending.delete(id)) return;
+            clearTimeout(timer);
+            try { proc.stdin.write(JSON.stringify({ cancel: id }) + "\n"); } catch {}
+            resolve();
+        };
+        res?.on("close", onClose);
         ttsPending.set(id, {
             chunk,
-            done: () => { clearTimeout(timer); done(); resolve(); },
-            reject: (e) => { clearTimeout(timer); reject(e); },
+            done: () => { clearTimeout(timer); res?.off("close", onClose); done(); resolve(); },
+            reject: (e) => { clearTimeout(timer); res?.off("close", onClose); reject(e); },
         });
         proc.stdin.write(JSON.stringify({ id, text, voice, rate }) + "\n");
     });
@@ -248,12 +259,13 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                 try {
                     res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
                     await synthTts(text, voice, rate, {
+                        res,
                         chunk: (audio) => { if (!res.destroyed) res.write(audio); },
-                        done: () => res.end(),
+                        done: () => { if (!res.destroyed) res.end(); },
                     });
                 } catch {
                     if (!res.headersSent) sendJson(res, 502, { error: "tts failed" });
-                    else res.end();
+                    else if (!res.destroyed) res.end();
                 }
                 return;
             }
@@ -279,7 +291,6 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
         throw err;
     }
 
-    getTtsWorker(); // pre-warm Python worker so first sentence has no cold start
     registry.setFront(process.pid);
     return { server, hosting: true };
 }
