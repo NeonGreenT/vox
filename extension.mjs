@@ -81,16 +81,6 @@ const session = await joinSession({
                 session.log?.(`🎙️ Vox sessions:\n${lines}`);
             },
         },
-        {
-            name: "vox-progress",
-            description: "Toggle brief spoken tool progress narration (/vox-progress [on|off]).",
-            handler: async (args) => {
-                const arg = String(args || "").trim().toLowerCase();
-                const next = arg === "on" ? true : arg === "off" ? false : !registry.getProgressNarration();
-                registry.setProgressNarration(next);
-                session.log?.(`🎙️ Vox: progress narration ${next ? "ON" : "OFF"} (long-running tools only).`);
-            },
-        },
     ],
 });
 

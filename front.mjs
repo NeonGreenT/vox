@@ -210,12 +210,8 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                 if (typeof body.speakSummary === "boolean") {
                     registry.setSpeakSummary(body.speakSummary);
                 }
-                if (typeof body.progressNarration === "boolean") {
-                    registry.setProgressNarration(body.progressNarration);
-                }
                 sendJson(res, 200, {
                     speakSummary: registry.getSpeakSummary(),
-                    progressNarration: registry.getProgressNarration(),
                 });
                 return;
             }

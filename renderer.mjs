@@ -475,7 +475,6 @@ export function renderHtml(instanceId) {
       <div class="cfg-row"><label for="cfgAutoBarge">Auto-interrupt on new reply<small>Stop stale audio when a new reply starts</small></label><input id="cfgAutoBarge" class="cfg-chk" type="checkbox"></div>
       <div class="cfg-row"><label for="cfgBriefTyped">Brief typed replies<small>Cap long terminal replies (~400 chars)</small></label><input id="cfgBriefTyped" class="cfg-chk" type="checkbox"></div>
       <div class="cfg-row"><label for="cfgSpeakTyped">Read typed CLI replies<small>Speak replies to typed terminal prompts</small></label><input id="cfgSpeakTyped" class="cfg-chk" type="checkbox"></div>
-      <div class="cfg-row"><label for="cfgProgressNarration">Progress narration<small>Briefly announce tools after 2 seconds</small></label><input id="cfgProgressNarration" class="cfg-chk" type="checkbox"></div>
     </div>
 
     <div id="center">
@@ -534,7 +533,6 @@ export function renderHtml(instanceId) {
     cfgAutoBarge: document.getElementById("cfgAutoBarge"),
     cfgBriefTyped: document.getElementById("cfgBriefTyped"),
     cfgSpeakTyped: document.getElementById("cfgSpeakTyped"),
-    cfgProgressNarration: document.getElementById("cfgProgressNarration"),
     langSel: document.getElementById("langSel"),
     voiceSel: document.getElementById("voiceSel"),
     rateSel: document.getElementById("rateSel"),
@@ -618,13 +616,11 @@ export function renderHtml(instanceId) {
   var autoBarge = readBool("vox-auto-barge-v2", false);
   var briefTyped = readBool("vox-brief-typed", true);
   var speakTyped = readBool("vox-speak-typed", true);
-  var progressNarration = readBool("vox-progress-narration", false);
   el.cfgSpeakSummary.checked = speakSummary;
   el.cfgSkipCode.checked = skipCode;
   el.cfgAutoBarge.checked = autoBarge;
   el.cfgBriefTyped.checked = briefTyped;
   el.cfgSpeakTyped.checked = speakTyped;
-  el.cfgProgressNarration.checked = progressNarration;
   var stopToReady = false;     // set by ⏹ Stop so a cancelled turn rests at "ready"
   var autoListen = true;       // conversational: return to listening after each reply
   // Listening is manual to start: you open each turn yourself (orb / mic / Space),
@@ -678,11 +674,6 @@ export function renderHtml(instanceId) {
         speakSummary = data.speakSummary;
         el.cfgSpeakSummary.checked = speakSummary;
         try { localStorage.setItem("vox-speak-summary", speakSummary ? "1" : "0"); } catch (e) {}
-      }
-      if (typeof data.progressNarration === "boolean" && data.progressNarration !== progressNarration) {
-        progressNarration = data.progressNarration;
-        el.cfgProgressNarration.checked = progressNarration;
-        try { localStorage.setItem("vox-progress-narration", progressNarration ? "1" : "0"); } catch (e) {}
       }
       var active = data && data.active;
       var sessions = data && data.sessions || [];
@@ -1223,32 +1214,10 @@ export function renderHtml(instanceId) {
   // by a vox turn, so things you type straight into Copilot are still read aloud.
   var listenES = null, listenFull = "", listenActive = false, listenSp = null, lastListenSession = null;
   var activeTools = new Map();
-  var progressTimers = new Map();
-  var lastProgressNarration = 0;
-  function toolNarration() {
-    var de = (speechLang || "").toLowerCase().indexOf("de") === 0;
-    return de ? "Ich arbeite noch daran." : "I'm still working on it.";
-  }
-  function narrateTool(status) {
-    if (!progressNarration || speakMuted || !status.name || !status.id) return;
-    if (progressTimers.has(status.id) || Date.now() - lastProgressNarration < 10000) return;
-    progressTimers.set(status.id, setTimeout(function () {
-      progressTimers.delete(status.id);
-      if (!activeTools.has(status.id) || !progressNarration || speakMuted) return;
-      lastProgressNarration = Date.now();
-      enqueueSpeak(toolNarration());
-    }, 2000));
-  }
   function showToolStatus(status) {
     var id = status.id || status.name;
-    if (status.active) {
-      activeTools.set(id, status.text || status.name);
-      narrateTool(status);
-    } else {
-      var timer = progressTimers.get(id);
-      if (timer) { clearTimeout(timer); progressTimers.delete(id); }
-      activeTools.delete(id);
-    }
+    if (status.active) activeTools.set(id, status.text || status.name);
+    else activeTools.delete(id);
     if (!activeTools.size) {
       if (state === "thinking") setState("thinking");
       return;
@@ -1257,9 +1226,6 @@ export function renderHtml(instanceId) {
     setState("thinking", "<b>Working</b> — " + escapeHtml(label));
   }
   function clearProgressState() {
-    for (const timer of progressTimers.values()) clearTimeout(timer);
-    progressTimers.clear();
-    lastProgressNarration = 0;
     activeTools.clear();
   }
   function replaySpoken(text) {
@@ -1577,18 +1543,6 @@ export function renderHtml(instanceId) {
   el.cfgSpeakTyped.addEventListener("change", function () {
     speakTyped = !!el.cfgSpeakTyped.checked;
     try { localStorage.setItem("vox-speak-typed", speakTyped ? "1" : "0"); } catch (e) {}
-  });
-  el.cfgProgressNarration.addEventListener("change", function () {
-    progressNarration = !!el.cfgProgressNarration.checked;
-    try { localStorage.setItem("vox-progress-narration", progressNarration ? "1" : "0"); } catch (e) {}
-    fetch("/prefs", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ progressNarration: progressNarration }),
-    }).catch(function () {});
-    if (!progressNarration) {
-      clearProgressState();
-    }
-    toast(progressNarration ? "Progress narration: ON" : "Progress narration: OFF");
   });
   // Stop: cancel the current capture (listening) or cut off the reply and rest at
   // "ready" (thinking/speaking) — the deliberate off-switch, so it won't auto-listen.
