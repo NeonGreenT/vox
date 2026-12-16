@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DIR, REGISTRY } from "./config.mjs";
 
@@ -32,7 +32,14 @@ export function load() {
 
 export function save(r) {
     mkdirSync(DIR || dirname(REGISTRY), { recursive: true });
-    writeFileSync(REGISTRY, `${JSON.stringify(normalize(r), null, 2)}\n`);
+    const data = `${JSON.stringify(normalize(r), null, 2)}\n`;
+    const tmp = `${REGISTRY}.${process.pid}.tmp`;
+    try {
+        writeFileSync(tmp, data);
+        renameSync(tmp, REGISTRY);
+    } catch {
+        writeFileSync(REGISTRY, data);
+    }
 }
 
 export function pidAlive(pid) {
@@ -146,8 +153,9 @@ export function setProgressNarration(enabled) {
 }
 
 export function list() {
-    const r = prune(load());
-    save(r);
+    const raw = load();
+    const r = prune(raw);
+    if (JSON.stringify(r) !== JSON.stringify(raw)) save(r);
     return {
         active: r.active,
         focus: r.focus,
