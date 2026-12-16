@@ -232,8 +232,10 @@ export async function ensureFront({ selfId, selfInternalPort, servePage, localTu
                 return;
             }
 
-            if (req.method === "POST" && url.pathname === "/tts") {
-                const body = await readJson(req);
+            if ((req.method === "POST" || req.method === "GET") && url.pathname === "/tts") {
+                const body = req.method === "GET"
+                    ? Object.fromEntries(url.searchParams)
+                    : await readJson(req);
                 const text = String(body.text || "").trim().slice(0, 2000);
                 if (!text) { sendJson(res, 400, { error: "empty text" }); return; }
                 const prefix = String(body.lang || "en-US").toLowerCase().split("-")[0];

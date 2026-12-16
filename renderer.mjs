@@ -945,45 +945,34 @@ export function renderHtml(instanceId) {
   var speakDoneResolve = null;
   var currentAudio = null, ttsAborts = [], speakGen = 0;
   function settleSpeakDone() { if (speakDoneResolve && !speaking && !speakQueue.length) { var r = speakDoneResolve; speakDoneResolve = null; r(); } }
-  function prefetchTts(text) {
-    var ac = new AbortController();
-    ttsAborts.push(ac);
-    var deadline = setTimeout(function () { ac.abort(); }, 4000);
-    var p = fetch("/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text, lang: speechLang, voice: speechVoice, rate: speechRate }),
-      signal: ac.signal,
-    }).then(function (r) {
-      if (!r.ok) throw new Error("tts " + r.status);
-      return r.blob();
-    }).finally(function () {
-      clearTimeout(deadline);
-      var i = ttsAborts.indexOf(ac); if (i >= 0) ttsAborts.splice(i, 1);
-    });
-    p.catch(function () {}); // avoid unhandled rejection if aborted before playNext
-    return p;
+  function ttsUrl(text) {
+    return "/tts?" + new URLSearchParams({
+      text: text,
+      lang: speechLang,
+      voice: speechVoice,
+      rate: String(speechRate),
+    }).toString();
   }
-  function enqueueSpeak(text, prepared) {
+  function enqueueSpeak(text) {
     text = (text || "").trim();
     if (speakMuted || !text) return;
-    speakQueue.push({ text: text, promise: prepared || prefetchTts(text) });
+    speakQueue.push({ text: text, url: ttsUrl(text) });
     if (!speaking) { setState("thinking", "<b>Preparing voice</b>…"); playNext(); }
   }
-  function playTtsBlob(blob, item, gen) {
+  function playTtsUrl(item, gen) {
     return new Promise(function (resolve) {
-      var url = URL.createObjectURL(blob), a = new Audio(url), finished = false;
+      var a = new Audio(item.url), finished = false;
+      a.preload = "auto";
       currentAudio = a;
-      var startTimer = setTimeout(function () { finish(new Error("audio start timeout")); }, 3000);
+      var startTimer = setTimeout(function () { finish(new Error("audio start timeout")); }, 8000);
       var playTimer = setTimeout(function () { finish(new Error("audio playback timeout")); }, Math.max(30000, item.text.length * 150));
       function finish(error) {
         if (finished) return;
         finished = true;
         clearTimeout(startTimer); clearTimeout(playTimer);
         a.pause();
-        URL.revokeObjectURL(url);
         if (currentAudio === a) currentAudio = null;
-        if (error) toast("Audio stalled — continuing with the next message");
+        if (error) toast("Voice unavailable — continuing");
         resolve();
         if (gen === speakGen) playNext();
       }
@@ -996,17 +985,17 @@ export function renderHtml(instanceId) {
     });
   }
   function playNext() {
-    if (!speakQueue.length) { speaking = false; settleSpeakDone(); return; }
+    if (!speakQueue.length) {
+      speaking = false;
+      settleSpeakDone();
+      if (!busy && state !== "listening") goReady();
+      return;
+    }
     speaking = true;
     var item = speakQueue.shift();
     var gen = speakGen;
-    item.promise.then(function (blob) {
-      if (gen !== speakGen || speakMuted) { speaking = false; settleSpeakDone(); return; }
-      return playTtsBlob(blob, item, gen);
-    }).catch(function () {
-      toast("Voice delayed — continuing with the next message");
-      if (gen === speakGen) playNext();
-    });
+    if (gen !== speakGen || speakMuted) { speaking = false; settleSpeakDone(); return; }
+    playTtsUrl(item, gen);
   }
   function stopSpeaking() {
     speakGen++;
